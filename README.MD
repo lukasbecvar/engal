@@ -12,7 +12,13 @@ The frontend is a React app (built with Vite) that communicates with the REST AP
 - `npm start` runs the development server, `npm run build` creates production files in `frontend/build` and `npm test` runs the tests.
 
 ## Installation
-The entire installation in the dev environment can be run through the `install.sh` script and launched using Docker Compose.
+Only Docker with the Compose plugin (`docker compose`) is needed. This command installs dependencies, creates the database and starts everything:
+```sh
+bash scripts/docker-start.sh
+```
+- Frontend: http://localhost, API: http://localhost:1337 (enter this address in the first setup)
+- Next time `docker compose up -d` is enough, `docker compose down` stops it.
+- Containers run under user id 1000. With another id use the start script or set `HOST_UID` and `HOST_GID`.
 
 ### Object storage (MinIO)
 - Docker Compose ships a MinIO service (S3 compatible, image from Chainguard because the official one is no longer available) plus a helper that provisions buckets `engal-media` and `engal-media-test`.

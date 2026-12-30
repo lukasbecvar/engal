@@ -8,7 +8,7 @@ clear
 yellow_echo "Starting tests..."
 
 # run tests
-docker-compose run php bash -c "
+docker compose run --rm php bash -c "
     php bin/console doctrine:fixtures:load --no-interaction --env=test &&
     php vendor/bin/phpcbf &&
     php vendor/bin/phpcs &&

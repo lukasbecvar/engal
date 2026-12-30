@@ -1,4 +1,5 @@
 # docker compose configuration defines local development stack
+name: engal
 
 # docker network config
 networks:
@@ -6,10 +7,12 @@ networks:
         driver: bridge
 
 services:
-    # composer service for managing php dependencies
+    # composer service for managing php dependencies (used only by scripts)
     composer:
         image: composer:latest
-        container_name: engal_composer
+        user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+        profiles:
+            - tools
         working_dir: /app
         volumes:
             - ./backend:/app
@@ -21,68 +24,76 @@ services:
     mysql:
         image: mysql:8.0.43
         container_name: engal_mysql
-        restart: always
+        restart: unless-stopped
         environment:
             - MYSQL_ROOT_PASSWORD=root
         mem_limit: 1g
         volumes:
-            - ./.docker/configs/mysqld.cnf:/etc/mysql/conf.d/mysqld.cnf
+            - ./.docker/configs/mysqld.cnf:/etc/mysql/conf.d/mysqld.cnf:ro
             - ./.docker/services/mysql_database:/var/lib/mysql
-            - ./.docker/services/log:/var/log
         ports:
-            - "3306:3306"
+            - "127.0.0.1:3306:3306"
         networks:
             - dev
+        # tcp is not available while the first start initializes the database
+        healthcheck:
+            test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot", "--silent"]
+            interval: 5s
+            timeout: 5s
+            retries: 30
+            start_period: 60s
 
-    # api server container
+    # api server container (files are created under the host user)
     php:
         build:
             context: .
             dockerfile: ./.docker/Dockerfile
         container_name: engal_backend_api
-        restart: always
+        restart: unless-stopped
+        user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
         mem_limit: 4g
         depends_on:
-            - mysql
-            - minio
+            mysql:
+                condition: service_healthy
+            minio:
+                condition: service_started
         environment:
             - DATABASE_HOST=mysql
         volumes:
-            - ./.docker/configs/apache-api.conf:/etc/apache2/sites-available/000-default.conf
+            - ./.docker/configs/apache-api.conf:/etc/apache2/sites-available/000-default.conf:ro
             - ./.docker/configs/php.ini:/usr/local/etc/php/php.ini:ro
-            - ./.docker/services/log:/var/log
             - ./backend/:/var/www
         ports:
             - "1337:80"
         networks:
             - dev
         command: |
-            bash -c "while :; do php bin/console messenger:consume async -vv; sleep 10; done & apache2-foreground"
+            bash -c "while :; do php bin/console messenger:consume async -v --time-limit=3600; sleep 10; done & exec apache2-foreground"
 
     # frontend container
     frontend:
-        image: node:latest
+        image: node:22-slim
         container_name: engal_frontend
-        restart: always
+        restart: unless-stopped
+        user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
         mem_limit: 1g
+        environment:
+            - npm_config_cache=/tmp/.npm
         volumes:
             - ./frontend:/app
         ports:
             - "80:3000"
-            - "3000:3000" # fix for dev websocket re-map
+            - "3000:3000"
         networks:
-            - dev 
-        depends_on:
-            - mysql
-            - php
-        working_dir: /app 
+            - dev
+        working_dir: /app
         command: npm start --loglevel=error
 
     # minio s3-compatible object storage (official minio images are no longer available)
     minio:
         image: cgr.dev/chainguard/minio:latest
         container_name: engal_minio
-        restart: always
+        restart: unless-stopped
         user: "0"
         environment:
             - MINIO_ROOT_USER=engal
@@ -91,13 +102,13 @@ services:
         volumes:
             - ./.docker/services/minio-data:/data
         ports:
-            - "9000:9000"  # S3 API
-            - "9001:9001"  # web console
+            - "9000:9000"            # S3 API (browser plays videos from it)
+            - "127.0.0.1:9001:9001"  # web console
         networks:
             - dev
         command: server /data --console-address ":9001"
 
-    # helper to create bucket on start
+    # helper to create buckets on start
     minio-setup:
         image: cgr.dev/chainguard/minio-client:latest
         container_name: engal_minio_setup

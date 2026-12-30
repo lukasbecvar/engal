@@ -76,7 +76,7 @@ class RegisterUserCommand extends Command
             $io->success('New user registred username: ' . $username . ' with password: ' . $password);
             return Command::SUCCESS;
         } catch (Exception $e) {
-            $io->success('error to register user: ' . $e->getMessage());
+            $io->error('error to register user: ' . $e->getMessage());
             return Command::FAILURE;
         }
     }

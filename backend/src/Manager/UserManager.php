@@ -122,7 +122,7 @@ class UserManager
                 $user->setRoles(['ROLE_USER']);
                 $user->setRegisterTime(date('d.m.Y H:i:s'));
                 $user->setLastLoginTime('non-logged');
-                $user->setIpAddress('non-logged');
+                $user->setIpAddress($this->visitorInfoUtil->getIP());
 
                 // flush user to database
                 $this->entityManager->persist($user);

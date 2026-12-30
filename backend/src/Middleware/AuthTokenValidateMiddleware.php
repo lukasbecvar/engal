@@ -36,13 +36,10 @@ class AuthTokenValidateMiddleware
      */
     public function onKernelRequest(RequestEvent $event): void
     {
-        $request = $event->getRequest();
-        $token = $this->authTokenManager->getTokenFromRequest($request);
-
-        // check if token is not blacklisted
-        if (!empty($token)) {
+        // check if tokens are not blacklisted
+        foreach ($this->authTokenManager->getTokensFromRequest($event->getRequest()) as $token) {
             if ($this->authTokenManager->isTokenBlacklisted($token)) {
-                $this->errorManager->handleError('Invalid JWT token', JsonResponse::HTTP_UNAUTHORIZED, false);
+                $this->errorManager->handleError('Invalid JWT token', JsonResponse::HTTP_UNAUTHORIZED);
             }
         }
     }

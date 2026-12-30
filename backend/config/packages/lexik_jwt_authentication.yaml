@@ -13,10 +13,3 @@ lexik_jwt_authentication:
             name: Authorization
         query_parameter:
             enabled: false
-    set_cookies:
-        BEARER:
-            path: /
-            samesite: lax
-            secure: '%env(SSL_ONLY)%'
-            lifetime: '%env(JWT_TOKEN_TTL)%'
-            httpOnly: true

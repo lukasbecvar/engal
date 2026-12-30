@@ -54,15 +54,14 @@ class SecurityController extends AbstractController
         // get user
         $user = $security->getUser();
 
-        // get auth token
-        $token = $this->authTokenManager->getTokenFromRequest($request);
-
         try {
             // log logout
             $this->logManager->log('authenticator', 'User ' . $user->getUserIdentifier() . ' logged out');
 
-            // blacklist old token
-            $this->authTokenManager->blacklistToken($token);
+            // blacklist old tokens
+            foreach ($this->authTokenManager->getTokensFromRequest($request) as $token) {
+                $this->authTokenManager->blacklistToken($token);
+            }
 
             // return response
             $response = new JsonResponse([

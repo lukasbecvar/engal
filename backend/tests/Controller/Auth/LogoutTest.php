@@ -3,6 +3,7 @@
 namespace App\Tests\Auth;
 
 use App\Tests\CustomCase;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -95,5 +96,27 @@ class LogoutTest extends CustomCase
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
         $this->assertSame(401, $logoutResponseData['code']);
         $this->assertSame('Invalid JWT Token', $logoutResponseData['message']);
+    }
+
+    /**
+     * Test that token does not work after logout, even if another cookie is sent with it
+     *
+     * @return void
+     */
+    public function testLoggedOutTokenIsBlocked(): void
+    {
+        $token = $this->loginAndGetToken($this->client);
+        $this->client->request('POST', '/api/logout');
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+
+        // send old token in header
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', '/api/user/status', [], [], ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
+
+        // send old token in header with different cookie
+        $this->client->getCookieJar()->set(new Cookie('auth_token', 'something'));
+        $this->client->request('GET', '/api/user/status', [], [], ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
     }
 }

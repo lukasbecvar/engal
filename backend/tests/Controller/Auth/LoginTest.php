@@ -106,4 +106,22 @@ class LoginTest extends CustomCase
         $this->assertSame(401, $responseData['code']);
         $this->assertSame('Invalid credentials.', $responseData['message']);
     }
+
+    /**
+     * Test that login is blocked after too many failed attempts
+     *
+     * @return void
+     */
+    public function testLoginThrottling(): void
+    {
+        $username = 'throttling_' . bin2hex(random_bytes(4));
+        for ($i = 0; $i < 6; $i++) {
+            $this->client->jsonRequest('POST', '/api/login', ['username' => $username, 'password' => 'wrong']);
+        }
+
+        // check response
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
+        $this->assertStringStartsWith('Too many failed login attempts', $responseData['message']);
+    }
 }

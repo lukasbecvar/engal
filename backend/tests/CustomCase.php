@@ -21,7 +21,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  *
  * @package App\Tests
  */
-class CustomCase extends WebTestCase
+abstract class CustomCase extends WebTestCase
 {
     /**
      * Simulate user authentication for testing purposes.

@@ -2,37 +2,33 @@
 
 namespace App\Util;
 
+use Symfony\Component\HttpFoundation\RequestStack;
+
 /**
  * Class VisitorInfoUtil
  *
- * VisitorInfoUtil provides methods to get information about visitors
+ * Utility class for getting information about visitors
  *
  * @package App\Util
  */
 class VisitorInfoUtil
 {
-    /**
-     * Retrieves the IP address of the visitor
-     *
-     * @return string|null The IP address of the visitor, or null if it cannot be determined
-     */
-    public function getIP(): ?string
+    private RequestStack $requestStack;
+
+    public function __construct(RequestStack $requestStack)
     {
-        if (!isset($_SERVER['REMOTE_ADDR'])) {
-            return '127.0.0.1';
-        }
+        $this->requestStack = $requestStack;
+    }
 
-        // check client IP
-        if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
-            return $_SERVER['HTTP_CLIENT_IP'];
-        }
-
-        // check forwarded IP (get IP from cloudflare visitors)
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            return $_SERVER['HTTP_X_FORWARDED_FOR'];
-        }
-
-        // default addr get
-        return $_SERVER['REMOTE_ADDR'];
+    /**
+     * Get the visitor's IP address
+     *
+     * Forwarded address is used only if the request comes from trusted proxy (TRUSTED_PROXIES in .env)
+     *
+     * @return string The IP address of the visitor (localhost in console)
+     */
+    public function getIP(): string
+    {
+        return $this->requestStack->getMainRequest()?->getClientIp() ?? '127.0.0.1';
     }
 }

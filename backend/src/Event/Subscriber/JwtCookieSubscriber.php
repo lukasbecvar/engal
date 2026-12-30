@@ -4,6 +4,7 @@ namespace App\Event\Subscriber;
 
 use Symfony\Component\HttpFoundation\Cookie;
 use Lexik\Bundle\JWTAuthenticationBundle\Events;
+use Lexik\Bundle\JWTAuthenticationBundle\Event\JWTCreatedEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
 
@@ -24,8 +25,23 @@ class JwtCookieSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
+            Events::JWT_CREATED => 'onJwtCreated',
             Events::AUTHENTICATION_SUCCESS => 'onAuthenticationSuccess',
         ];
+    }
+
+    /**
+     * Add unique id to the token
+     *
+     * Without it two logins in the same second get the same token and logout would block both of them
+     *
+     * @param JWTCreatedEvent $event The token created event
+     *
+     * @return void
+     */
+    public function onJwtCreated(JWTCreatedEvent $event): void
+    {
+        $event->setData($event->getData() + ['jti' => bin2hex(random_bytes(16))]);
     }
 
     /**

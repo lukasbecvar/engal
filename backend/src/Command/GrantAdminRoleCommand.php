@@ -78,7 +78,7 @@ class GrantAdminRoleCommand extends Command
                 return Command::SUCCESS;
             }
         } catch (Exception $e) {
-            $io->success('error to grant admin: ' . $e->getMessage());
+            $io->error('error to grant admin: ' . $e->getMessage());
             return Command::FAILURE;
         }
     }

@@ -33,21 +33,14 @@ class ErrorManager
      *
      * @param string $message The error message
      * @param int $code The error code
-     * @param bool $msg_protect The error message protect (hide errors in prod env)
      *
      * @return mixed
      */
-    public function handleError(string $message, int $code, bool $msg_protect = true): mixed
+    public function handleError(string $message, int $code): mixed
     {
         // dispatch error event
         if ($this->canBeEventDispatched($message) && !$this->siteUtil->isMaintenance()) {
             $this->eventDispatcherInterface->dispatch(new ErrorEvent($code, 'internal-error', $message), ErrorEvent::NAME);
-        }
-
-        // protect error message in production env
-        if ($_ENV['APP_ENV'] == 'prod' && $msg_protect == true) {
-            $code = 500;
-            $message = 'Unexpected server error';
         }
 
         // throw HttpException with JSON response

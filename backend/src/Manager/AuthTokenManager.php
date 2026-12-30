@@ -38,9 +38,6 @@ class AuthTokenManager
      */
     public function isTokenBlacklisted(string $token): bool
     {
-        if (($_ENV['APP_ENV'] ?? '') === 'test') {
-            return false;
-        }
         try {
             return $this->cacheManager->isCatched('auth_token_' . $token);
         } catch (Exception $e) {
@@ -62,7 +59,7 @@ class AuthTokenManager
     {
         try {
             if (!$this->isTokenBlacklisted($token)) {
-                $this->cacheManager->setValue('auth_token_' . $token, 'auth_token', 604800);
+                $this->cacheManager->setValue('auth_token_' . $token, 'auth_token', (int) $_ENV['JWT_TOKEN_TTL']);
             }
         } catch (Exception $e) {
             $this->errorManager->handleError('error to blacklisted token: ' . $e->getMessage(), JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
@@ -70,49 +67,41 @@ class AuthTokenManager
     }
 
     /**
-     * Removes a token from the blacklist
+     * Get all auth tokens sent with the request
      *
-     * @param string $token The token to unblacklist
-     *
-     * @throws Exception If there is an error while unblacklisting the token
-     *
-     * @return void
-     */
-    public function unblacklistToken(string $token): void
-    {
-        try {
-            $this->cacheManager->deleteValue('auth_token_' . $token);
-        } catch (Exception $e) {
-            $this->errorManager->handleError('error to unblacklisted token: ' . $e->getMessage(), JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
-        }
-    }
-
-    /**
-     * Retrieves the token from the request headers
+     * Request can contain more tokens (header and cookie), all of them must be checked,
+     * because the firewall accepts the first one it finds
      *
      * @param Request $request The request object
      *
-     * @return string|null The token if found, otherwise null
+     * @return list<string> The auth tokens
+     */
+    public function getTokensFromRequest(Request $request): array
+    {
+        $tokens = [];
+
+        // get token from header
+        $authHeader = (string) $request->headers->get('Authorization');
+        if (stripos($authHeader, 'Bearer ') === 0) {
+            $tokens[] = trim(substr($authHeader, 7));
+        }
+
+        // get token from cookie
+        $tokens[] = (string) $request->cookies->get('auth_token');
+
+        return array_values(array_unique(array_filter($tokens, static fn(string $token) => $token !== '')));
+    }
+
+    /**
+     * Get auth token from request
      *
-     * @throws Exception If there is an error while getting the auth token from the request
+     * @param Request $request The request object
+     *
+     * @return string|null The auth token or null if not found
      */
     public function getTokenFromRequest(Request $request): ?string
     {
-        try {
-            $cookieToken = $request->cookies->get('auth_token');
-            if (!empty($cookieToken)) {
-                return $cookieToken;
-            }
-
-            $authHeader = $request->headers->get('Authorization');
-            if ($authHeader !== null && str_starts_with($authHeader, 'Bearer ')) {
-                return substr($authHeader, 7);
-            }
-            return $authHeader;
-        } catch (Exception $e) {
-            $this->errorManager->handleError('error to get auth token: ' . $e->getMessage(), JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
-            return null;
-        }
+        return $this->getTokensFromRequest($request)[0] ?? null;
     }
 
     /**

@@ -1,6 +1,20 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # get visitor ip and protocol only from known proxies
+    trusted_proxies: '%env(default::TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto']
+
+    # limit new registrations from one ip
+    rate_limiter:
+        register:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '1 hour'
+
 when@test:
     framework:
         test: true
+        rate_limiter:
+            register:
+                policy: 'no_limit'

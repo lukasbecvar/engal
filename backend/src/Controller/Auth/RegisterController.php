@@ -14,6 +14,7 @@ use OpenApi\Attributes\RequestBody;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 
 /**
@@ -40,6 +41,7 @@ class RegisterController extends AbstractController
      * Register new user with provided username and password in request parameters
      *
      * @param Request $request The request object
+     * @param RateLimiterFactoryInterface $registerLimiter The limiter of registrations from one ip
      *
      * @return JsonResponse The JSON response
      */
@@ -47,6 +49,7 @@ class RegisterController extends AbstractController
     #[Response(response: 200, description: 'The success user register message')]
     #[Response(response: 400, description: 'Invalid request data message')]
     #[Response(response: 403, description: 'New register is disabled by server admin')]
+    #[Response(response: 429, description: 'Too many registrations from one ip')]
     #[Response(response: 409, description: 'Username is already exist error')]
     #[RequestBody(
         content: [
@@ -60,7 +63,7 @@ class RegisterController extends AbstractController
         ]
     )]
     #[Route('/api/register', methods:['POST'], name: 'api_security_register')]
-    public function register(Request $request): JsonResponse
+    public function register(Request $request, RateLimiterFactoryInterface $registerLimiter): JsonResponse
     {
         // check if register is enabled
         if ($_ENV['REGISTER_ENABLED'] != 'true') {
@@ -124,6 +127,15 @@ class RegisterController extends AbstractController
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
                 'message' => 'password must be maximal ' . $_ENV['MAX_PASSWORD_LENGTH'] . ' characters long'
             ], JsonResponse::HTTP_BAD_REQUEST);
+        }
+
+        // limit count of registrations from one ip
+        if (!$registerLimiter->create($ipAddress)->consume()->isAccepted()) {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_TOO_MANY_REQUESTS,
+                'message' => 'Too many registrations, please try again later'
+            ], JsonResponse::HTTP_TOO_MANY_REQUESTS);
         }
 
         // check if user is exist

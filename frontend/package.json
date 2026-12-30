@@ -3,11 +3,7 @@
   "version": "4.0.0",
   "private": true,
   "dependencies": {
-    "@fortawesome/fontawesome-svg-core": "^7.1.0",
-    "@fortawesome/free-brands-svg-icons": "^7.1.0",
-    "@fortawesome/free-regular-svg-icons": "^7.1.0",
-    "@fortawesome/free-solid-svg-icons": "^7.1.0",
-    "@fortawesome/react-fontawesome": "^3.1.1",
+    "@fontsource/inter": "^5.2.8",
     "axios": "^1.13.2",
     "lightgallery": "^2.9.0",
     "react": "^19.2.3",

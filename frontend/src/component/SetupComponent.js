@@ -4,6 +4,9 @@ import React, { useState } from 'react'
 import { isValidUrl, normalizeUrl } from '../util/UrlUtil'
 import { getApiStatus, isApiAvailable } from '../util/ApiUtils'
 
+// engal components
+import AuthHeaderComponent from './sub-component/AuthHeaderComponent'
+
 /**
  * Component API url setup
  */
@@ -47,21 +50,23 @@ export default function SetupComponent() {
     return (
         <div className="auth-container">
             <form onSubmit={handleSubmit} className="auth-form">
-                <h1 className="center-content m-b-3 color-white">Setup API URL</h1>
-                
-                {/* error box component */}
-                {error && <p className="color-red status-box">{error}</p>}
-                
+                <AuthHeaderComponent title="Connect to API"/>
+
+                {/* error message box */}
+                {error && <p className="message error" role="alert">{error}</p>}
+
                 {/* api url set form */}
-                <label>
+                <label className="field">
+                    <span className="field-label">API URL</span>
                     <input
                         type="text"
                         placeholder="http://localhost:1337"
                         value={apiUrl}
+                        autoFocus
                         onChange={(event) => setApiUrl(event.target.value)}
                     />
                 </label>
-                <button type="submit">Submit</button>
+                <button type="submit" className="button primary">Connect</button>
             </form>
         </div>
     )

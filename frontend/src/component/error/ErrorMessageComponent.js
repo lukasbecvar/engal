@@ -1,3 +1,6 @@
+// engal components
+import IconComponent from '../sub-component/IconComponent'
+
 /**
  * Component custom error message
  */
@@ -12,9 +15,10 @@ export default function ErrorMessageComponent(props) {
 
     return (
         <div className="error-container">
-            <h1 className="error-server-info">{message}</h1>
+            <IconComponent name="alert" size={40}/>
+            <h1 className="error-title">{message}</h1>
             <div className="error-buttons">
-                <button type="button" onClick={reload}>reload</button>
+                <button type="button" className="button primary" onClick={reload}>Reload</button>
             </div>
         </div>
     )

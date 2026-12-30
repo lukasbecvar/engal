@@ -2,6 +2,40 @@
 import { DEV_MODE } from "../config"
 
 /**
+ * Get url of the configured API
+ * @returns {string|null} - The API url or null if it is not set.
+ */
+export function getApiUrl() {
+    return localStorage.getItem('api-url')
+}
+
+/**
+ * Send authenticated request to the API.
+ * @param {string} path - The API path.
+ * @param {Object} options - The fetch options.
+ * @returns {Object} - The response data.
+ * @throws {Error} - If the request is not successful.
+ */
+export async function apiRequest(path, options = {}) {
+    const response = await fetch(getApiUrl() + path, {
+        credentials: 'include',
+        headers: { 'Accept': 'application/json' },
+        ...options
+    })
+
+    // login expired, app start shows login form
+    if (response.status === 401) {
+        window.location.href = '/'
+    }
+
+    const data = await response.json()
+    if (!response.ok || data.status !== 'success') {
+        throw new Error(data.message ?? 'Unknown error')
+    }
+    return data
+}
+
+/**
  * Checks if the API at the specified URL is available.
  * @param {string} url - The URL of the API.
  * @returns {boolean} - True if the API is available, false otherwise.

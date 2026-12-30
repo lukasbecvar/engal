@@ -14,6 +14,10 @@ import ErrorMessageComponent from './component/error/ErrorMessageComponent'
 // import engal utils
 import { getApiStatus, isApiAvailable } from './util/ApiUtils'
 
+// import app font
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/600.css'
+
 // import app styles
 import './assets/css/main.css'
 import './assets/css/scrollbar.css'

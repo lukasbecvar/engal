@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import LoadingComponent from "../sub-component/LoadingComponent"
 import ErrorMessageComponent from "../error/ErrorMessageComponent"
 import AuthFooterComponent from '../sub-component/AuthFooterComponent'
+import AuthHeaderComponent from '../sub-component/AuthHeaderComponent'
 
 // engal utils
 import { DEV_MODE } from "../../config"
@@ -57,7 +58,7 @@ export default function RegisterComponent() {
         } else {
 
             // set process state
-            setStatus('processing...')
+            setStatus('Processing…')
 
             try {
                 // register POST request data
@@ -81,7 +82,7 @@ export default function RegisterComponent() {
                 // check if register is success
                 if (data.status == 'success') {
                     // set process state
-                    setStatus('processing...')
+                    setStatus('Processing…')
 
                     try {
                         // login POST request (auto-login)
@@ -154,7 +155,7 @@ export default function RegisterComponent() {
         }
 
         fetchData()
-    }, [apiUrl, securityPolicy])
+    }, [apiUrl])
 
     // show loading
     if (loading) {
@@ -173,47 +174,46 @@ export default function RegisterComponent() {
 
     return (
         <div className="auth-container">
-            {/* login form */}
+            {/* register form */}
             <form onSubmit={handleSubmit} className="auth-form">
-                <h2>Register</h2>
-                
+                <AuthHeaderComponent title="Create account"/>
+
                 {/* error message box */}
-                {error && <p className="color-red status-box">{error}</p>}
-                
-                {/* status message box */}
-                {status && <p className="color-blue status-box">{status}</p>}
-                <div>
-                    <label>Username</label>
+                {error && <p className="message error" role="alert">{error}</p>}
+
+                <label className="field">
+                    <span className="field-label">Username</span>
                     <input
                         type="text"
                         value={username}
-                        placeholder="Username"
+                        autoComplete="username"
+                        autoFocus
                         maxLength={securityPolicy.MAX_USERNAME_LENGTH}
                         onChange={(e) => setUsername(e.target.value)}
                     />
-                </div>
-                <div>
-                    <label>Password</label>
+                </label>
+                <label className="field">
+                    <span className="field-label">Password</span>
                     <input
                         type="password"
                         value={password}
-                        placeholder="Password"
+                        autoComplete="new-password"
                         maxLength={securityPolicy.MAX_PASSWORD_LENGTH}
                         onChange={(e) => setPassword(e.target.value)}
                     />
-                </div>
-                <div>
-                    <label>Password again</label>
+                </label>
+                <label className="field">
+                    <span className="field-label">Password again</span>
                     <input
                         type="password"
                         value={rePassword}
-                        placeholder="Password again"
+                        autoComplete="new-password"
                         maxLength={securityPolicy.MAX_PASSWORD_LENGTH}
                         onChange={(e) => setRePassword(e.target.value)}
                     />
-                </div>
-                <button type="submit">Register</button>
-                <p className="form-link m-t-5 mb-min-5">You have account? <Link to="/login" className="color-blue">Login here</Link></p>
+                </label>
+                <button type="submit" className="button primary" disabled={status !== null}>{status ?? 'Register'}</button>
+                <p className="form-link">You have account? <Link to="/login">Login here</Link></p>
             </form>
             <AuthFooterComponent/>
         </div>

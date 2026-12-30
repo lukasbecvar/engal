@@ -1,3 +1,6 @@
+// engal components
+import IconComponent from '../sub-component/IconComponent'
+
 /**
  * Component API error
  */
@@ -13,21 +16,21 @@ export default function ApiErrorComponent() {
     // reset api url
     function removeApiUrl() {
         localStorage.removeItem('api-url')
-        localStorage.removeItem('login-token')
         window.location.href = '/'
     }
 
     return (
         <div className="error-container">
-            <p className="error-message">API connection error</p>
-            <p className="error-server-info">
+            <IconComponent name="alert" size={40}/>
+            <h1 className="error-title">API connection error</h1>
+            <p className="error-info">
                 Your API server ({apiUrl}) is unreachable <br/>
                 Please wait and try again later, or you can set up a different API server
             </p>
 
             <div className="error-buttons">
-                <button type="button" onClick={reload}>reload</button>
-                <button type="button" onClick={removeApiUrl}>Set new API</button>
+                <button type="button" className="button primary" onClick={reload}>Reload</button>
+                <button type="button" className="button outline" onClick={removeApiUrl}>Set new API</button>
             </div>
         </div>
     )

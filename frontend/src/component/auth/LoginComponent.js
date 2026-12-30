@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 // engal components
 import ErrorMessageComponent from '../error/ErrorMessageComponent'
 import AuthFooterComponent from '../sub-component/AuthFooterComponent'
+import AuthHeaderComponent from '../sub-component/AuthHeaderComponent'
 
 // engal config
 import { DEV_MODE } from '../../config'
@@ -33,7 +34,7 @@ export default function LoginComponent() {
         } else {
             
             // update process status
-            setStatus('processing...')
+            setStatus('Processing…')
 
             try {
                 // build login POST request
@@ -85,33 +86,32 @@ export default function LoginComponent() {
         <div className="auth-container">
             {/* login form */}
             <form onSubmit={handleSubmit} className="auth-form">
-                <h2>Login</h2>
-                
+                <AuthHeaderComponent title="Login to Engal"/>
+
                 {/* error message box */}
-                {error && <p className="color-red status-box">{error}</p>}
-                
-                {/* status message box */}
-                {status && <p className="color-blue status-box">{status}</p>}
-                <div>
-                    <label>Username</label>
+                {error && <p className="message error" role="alert">{error}</p>}
+
+                <label className="field">
+                    <span className="field-label">Username</span>
                     <input
                         type="text"
                         value={username}
-                        placeholder="username"
+                        autoComplete="username"
+                        autoFocus
                         onChange={(e) => setUsername(e.target.value)}
                     />
-                </div>
-                <div>
-                    <label>Password</label>
+                </label>
+                <label className="field">
+                    <span className="field-label">Password</span>
                     <input
                         type="password"
                         value={password}
-                        placeholder="password"
+                        autoComplete="current-password"
                         onChange={(e) => setPassword(e.target.value)}
                     />
-                </div>
-                <button type="submit">Login</button>
-                <p className="form-link m-t-5 mb-min-5">Don't have an account? <Link to="/register" className="color-blue">Register here</Link></p>
+                </label>
+                <button type="submit" className="button primary" disabled={status !== null}>{status ?? 'Login'}</button>
+                <p className="form-link">Don't have an account? <Link to="/register">Register here</Link></p>
             </form>
             <AuthFooterComponent/>
         </div>

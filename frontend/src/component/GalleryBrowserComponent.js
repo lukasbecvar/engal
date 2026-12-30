@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom"
-import React, { useState, useEffect, useCallback } from "react"
+import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 // light gallery styles
 // Use bundle css without sourcemap references (avoids lightgallery SCSS warnings)
@@ -9,188 +9,141 @@ import 'lightgallery/css/lightgallery-bundle.min.css'
 import LightGallery from 'lightgallery/react'
 import lgZoom from 'lightgallery/plugins/zoom'
 import lgAutoplay from 'lightgallery/plugins/autoplay'
+import lgThumbnail from 'lightgallery/plugins/thumbnail'
 import lgFullscreen from 'lightgallery/plugins/fullscreen'
 
-// font awesome icons
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faArrowLeft, faArrowRight } from '@fortawesome/free-solid-svg-icons'
-
-// engal components
-import LoadingComponent from "./sub-component/LoadingComponent"
-import ErrorMessageComponent from "./error/ErrorMessageComponent"
-import BreadcrumbComponent from "./navigation/BreadcrumbComponent"
-import NavigationComponent from "./navigation/NavigationComponent"
+// engal config
+import { DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
 
 // engal utils
-import { DEV_MODE, ELEMENTS_PER_PAGE } from "../config"
+import { apiRequest } from '../util/ApiUtils'
+import { matchesSearch, useViewSettings } from '../util/ViewUtils'
+import { formatMediaCounts, getContentUrl, getThumbnailUrl, getVideoPath, isImage, parseApiTime } from '../util/MediaUtils'
 
+// engal components
+import IconComponent from './sub-component/IconComponent'
+import EmptyComponent from './sub-component/EmptyComponent'
+import LoadingComponent from './sub-component/LoadingComponent'
+import ToolbarComponent from './sub-component/ToolbarComponent'
+import ErrorMessageComponent from './error/ErrorMessageComponent'
+import ThumbnailComponent from './sub-component/ThumbnailComponent'
+
+// supported media orders
+const SORT_MODES = { default: 'Photos first', newest: 'Newest first', oldest: 'Oldest first', name: 'Name' }
+
+// light gallery plugins (must be static, new array would restart the viewer)
+const VIEWER_PLUGINS = [lgZoom, lgThumbnail, lgFullscreen, lgAutoplay]
+
+/**
+ * Component gallery browser with photo viewer
+ */
 export default function GalleryBrowserComponent() {
-    // get storage data
-    const apiUrl = localStorage.getItem('api-url')
-    const loginToken = localStorage.getItem('login-token')
-    const [galleryName, setGalleryName] = useState('')
+    const [searchParams] = useSearchParams()
+    const galleryName = searchParams.get('name')
 
-    // set constants
-    const itemsPerPage = ELEMENTS_PER_PAGE
+    // references
+    const viewerRef = useRef(null)
+    const loadMoreRef = useRef(null)
 
-    // set data state
-    const [images, setImages] = useState([])
-
-    // set states
+    // data states
+    const [media, setMedia] = useState([])
     const [error, setError] = useState(null)
     const [loading, setLoading] = useState(true)
-    const [currentPage, setCurrentPage] = useState(1)
-    const [totalPages, setTotalPages] = useState(1)
+
+    // view states
+    const [search, setSearch] = useState('')
+    const [visibleCount, setVisibleCount] = useState(ELEMENTS_PER_PAGE)
+    const [view, setView] = useViewSettings('gallery-view', SORT_MODES)
 
     // get gallery data
     useEffect(() => {
+        let active = true
         const fetchData = async () => {
             setLoading(true)
+            setError(null)
+            setSearch('')
+            setVisibleCount(ELEMENTS_PER_PAGE)
             try {
-                const currentGalleryName = new URLSearchParams(window.location.search).get('name')
-                if (!currentGalleryName) {
-                    setError('gallery name is required')
-                    return
+                const data = await apiRequest('/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName ?? ''))
+                if (active) {
+                    setMedia(data.gallery_data)
                 }
-                setGalleryName(currentGalleryName)
-
-                const response = await fetch(`${apiUrl}/api/gallery/data?gallery_name=${currentGalleryName}`, {
-                    credentials: 'include',
-                })
-                if (!response.ok) {
-                    setError('Unable to load gallery (decryption/storage error).')
-                    return
-                }
-                const data = await response.json()
-                if (data.status !== 'success' || !Array.isArray(data.gallery_data)) {
-                    setError(data.message ?? 'unable to load gallery')
-                    return
-                }
-                const totalImages = data.gallery_data.length
-                const totalPages = Math.ceil(totalImages / itemsPerPage)
-                setTotalPages(totalPages)
-                loadImagesForPage(currentPage, data.gallery_data)
             } catch (error) {
                 if (DEV_MODE) {
-                    console.error('Error fetching images: ' + error)
+                    console.error('Error fetching gallery: ' + error)
                 }
-                setError('unable to load gallery (connection/storage error)')
+                if (active) {
+                    setError('Unable to load gallery')
+                }
             } finally {
-                setLoading(false)
+                if (active) {
+                    setLoading(false)
+                }
             }
         }
         fetchData()
-    }, [currentPage, apiUrl, loginToken])
-
-    // load thumbnails list
-    const loadImagesForPage = async (page, data) => {
-        const startIndex = (page - 1) * itemsPerPage;
-        const endIndex = page * itemsPerPage;
-        const currentPageData = data.slice(startIndex, endIndex);
-        const imagesPromises = currentPageData.map(async (item) => {
-            try {
-                const thumbnailResponse = await fetch(`${apiUrl}/api/thumbnail?token=${item.token}`, {
-                    credentials: 'include',
-                });
-    
-                if (!thumbnailResponse.ok) {
-                    throw new Error('Thumbnail request failed');
-                }
-
-                const thumbnailBlob = await thumbnailResponse.blob();
-                const thumbnailUrl = URL.createObjectURL(thumbnailBlob);
-        
-                return { 
-                    thumbnailUrl, 
-                    token: item.token,
-                    name: item.name,
-                    ownerId: item.ownerId,
-                    type: item.type,
-                    length: item.length
-                };
-            } catch (error) {
-                setError((prev) => prev ?? 'Unable to load gallery thumbnails (decryption/storage error).')
-                return { 
-                    thumbnailUrl: "/default_thumbnail.jpg", // Use default thumbnail URL
-                    token: item.token,
-                    name: item.name,
-                    ownerId: item.ownerId,
-                    type: item.type,
-                    length: item.length
-                };
-            }
-        });
-        
-        const imagesData = await Promise.all(imagesPromises);
-        const validImagesData = imagesData.filter(imageData => imageData !== null);
-        setImages(validImagesData);
-    };
-
-    const onPageChange = (page) => {
-        setCurrentPage(page)
-    }
-
-    const onNextPage = () => {
-        if (currentPage < totalPages) {
-            setCurrentPage(currentPage + 1)
-        }
-    }
-
-    const onPrevPage = () => {
-        if (currentPage > 1) {
-            setCurrentPage(currentPage - 1)
-        }
-    }
-
-    const interceptDownload = useCallback(() => {
-        const handler = async (event) => {
-            event.preventDefault()
-            event.stopPropagation()
-
-            const href = event.currentTarget.getAttribute('href')
-            const filename = event.currentTarget.getAttribute('download') || 'download'
-
-            try {
-                const response = await fetch(href, { credentials: 'include' })
-                if (!response.ok) {
-                    throw new Error('download failed')
-                }
-                const blob = await response.blob()
-                const url = URL.createObjectURL(blob)
-                const link = document.createElement('a')
-                link.href = url
-                link.download = filename
-                document.body.appendChild(link)
-                link.click()
-                link.remove()
-                URL.revokeObjectURL(url)
-            } catch (err) {
-                if (DEV_MODE) {
-                    console.error('Download failed: ' + err)
-                }
-                setError('unable to download file')
-            }
-        }
-
-        const downloadButtons = document.querySelectorAll('.lg-download')
-        downloadButtons.forEach((btn) => {
-            btn.removeEventListener('click', handler)
-            btn.addEventListener('click', handler)
-        })
-
         return () => {
-            downloadButtons.forEach((btn) => btn.removeEventListener('click', handler))
+            active = false
         }
-    }, [setError])
+    }, [galleryName])
 
+    // get media matching search in selected order
+    const visibleMedia = useMemo(() => {
+        const list = media.filter((item) => matchesSearch(item.name, search))
+        switch (view.sort) {
+        case 'newest':
+            return list.sort((a, b) => parseApiTime(b.uploadTime) - parseApiTime(a.uploadTime))
+        case 'oldest':
+            return list.sort((a, b) => parseApiTime(a.uploadTime) - parseApiTime(b.uploadTime))
+        case 'name':
+            return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        default:
+            return list
+        }
+    }, [media, search, view.sort])
+
+    // get photos for viewer
+    const photos = useMemo(() => visibleMedia.filter(isImage), [visibleMedia])
+    const viewerItems = useMemo(() => photos.map((photo) => {
+        const caption = document.createElement('span')
+        caption.textContent = photo.name
+        return {
+            src: getContentUrl(photo.token),
+            thumb: getThumbnailUrl(photo.token),
+            downloadUrl: getContentUrl(photo.token) + '&download=1',
+            subHtml: caption.outerHTML
+        }
+    }), [photos])
+
+    // render next elements when the end of list is near
     useEffect(() => {
-        const cleanup = interceptDownload()
-        return () => {
-            if (typeof cleanup === 'function') {
-                cleanup()
-            }
+        const element = loadMoreRef.current
+        if (element === null) {
+            return
         }
-    }, [images, interceptDownload])
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                setVisibleCount((count) => count + ELEMENTS_PER_PAGE)
+            }
+        }, { rootMargin: '600px' })
+        observer.observe(element)
+        return () => observer.disconnect()
+    }, [visibleCount, visibleMedia])
+
+    // open photo viewer
+    const openViewer = (item) => {
+        viewerRef.current?.openGallery(photos.indexOf(item))
+    }
+
+    // open photo viewer and play all photos
+    const startSlideshow = () => {
+        const viewer = viewerRef.current
+        if (viewer === null) {
+            return
+        }
+        viewer.LGel.once('lgAfterOpen.slideshow', () => viewer.outer.find('.lg-autoplay-button').first().trigger('click'))
+        viewer.openGallery(0)
+    }
 
     // show loading component
     if (loading) {
@@ -202,79 +155,87 @@ export default function GalleryBrowserComponent() {
         return <ErrorMessageComponent message={error}/>
     }
 
+    // media tile or row content
+    const renderMedia = (item) => (
+        <>
+            <ThumbnailComponent token={item.token} alt={item.name}/>
+            {!isImage(item) && <span className="play-badge"><IconComponent name="play"/></span>}
+            {!isImage(item) && view.grid && <span className="length-badge">{item.length}</span>}
+            <span className={view.grid ? 'tile-label' : 'row-label'}>
+                <span className="media-name">{item.name}</span>
+                {!view.grid && <span className="media-info">{isImage(item) ? 'Photo' : `Video · ${item.length}`}</span>}
+            </span>
+            {!view.grid && <span className="row-time">{item.uploadTime}</span>}
+        </>
+    )
+
+    const photosCount = media.filter(isImage).length
+    const itemClass = view.grid ? 'tile' : 'row'
+
     return (
-        <div>
-            <NavigationComponent/>            
-            <BreadcrumbComponent/>
-            <div className="browser-component">
-                {/* LightGallery component */}
-                <LightGallery
-                    licenseKey={'open-source-license'}
-                    plugins={[lgZoom, lgFullscreen, lgAutoplay]}
-                    download={true}
-                    // speed/preload tuned for snappier slide switching
-                    speed={90}
-                    preload={6}
-                    slideEndAnimation={false}
-                >
-                    {images.map((mediaData, index) => (
-                        mediaData.type.includes('image') ? (
-                            <a
-                                key={index}
-                                href={apiUrl + "/api/media/content?media_token=" + mediaData.token}
-                                data-lg-type={mediaData.type}
-                                data-download-url={apiUrl + "/api/media/content?media_token=" + mediaData.token}
-                            >
-                                <div className="media-container image-item">
-                                    <div className="media-overlay">{mediaData.name}</div>
-                                    <img src={mediaData.thumbnailUrl} />
-                                </div>
-                            </a>
-                        ) : null
-                    ))}
-                </LightGallery>
-
-                {/* video list */}
-                <div className="videos-title"></div>
-                <div className="video-list">
-                    {images.map((mediaData, index) => (
-                        !mediaData.type.includes('image') ? (
-                            <Link
-                                key={index}
-                                to={`/video?media_token=${mediaData.token}&gallery_name=${encodeURIComponent(galleryName)}&media_name=${encodeURIComponent(mediaData.name)}`}
-                            >
-                                <div className="media-container video-item">
-                                    <div className="media-overlay">{mediaData.name} ({mediaData.length})</div>
-                                    <img src={mediaData.thumbnailUrl}></img>
-                                </div>
-                            </Link>
-                        ) : null
-                    ))}
-                </div>
-
-                {/* pagination */}
-                {totalPages > 1 ? (
-                    <div className="pagination">
-                        <button className="arrow-button" onClick={onPrevPage} disabled={currentPage === 1}>
-                            <FontAwesomeIcon icon={faArrowLeft} />
-                        </button>
-                        <div className="show-pages">
-                            {[...Array(totalPages).keys()].map((page) => (
-                                ((currentPage === totalPages && page >= Math.max(0, currentPage - 2)) || (page >= Math.max(0, currentPage - 1) && page <= Math.min(totalPages - 1, currentPage + 1))) && (
-                                    <button key={page + 1} onClick={() => onPageChange(page + 1)} className={currentPage === page + 1 ? 'active' : ''}>
-                                        {page + 1}
-                                    </button>
-                                )
-                            ))}
-                        </div>
-                        <button className="arrow-button" onClick={onNextPage} disabled={currentPage === totalPages}>
-                            <FontAwesomeIcon icon={faArrowRight} />
-                        </button>
-                    </div>
-                ) : (
-                    <div className="pagination-spacer" />
-                )}
+        <div className="page">
+            <div className="page-header">
+                <h1 title={galleryName}>{galleryName}</h1>
+                {photos.length > 0 &&
+                    <button type="button" className="button" onClick={startSlideshow}>
+                        <IconComponent name="presentation" size={18}/>
+                        <span>Slideshow</span>
+                    </button>
+                }
+                <Link to={'/upload?name=' + encodeURIComponent(galleryName)} className="button">
+                    <IconComponent name="upload" size={18}/>
+                    <span>Upload</span>
+                </Link>
             </div>
+            <ToolbarComponent
+                info={formatMediaCounts(photosCount, media.length - photosCount)}
+                search={search}
+                onSearch={setSearch}
+                searchPlaceholder="Search in gallery…"
+                sortModes={SORT_MODES}
+                view={view}
+                onViewChange={setView}
+            />
+
+            {visibleMedia.length === 0 &&
+                <EmptyComponent icon="search" message={`No photo or video is called “${search}”`}/>
+            }
+
+            {/* media list */}
+            <div className={view.grid ? 'media-grid' : 'media-list'} style={{ '--thumb-size': view.thumbSize + 'px' }}>
+                {visibleMedia.slice(0, visibleCount).map((item) => (
+                    isImage(item) ? (
+                        <button type="button" key={item.token} className={itemClass} onClick={() => openViewer(item)}>
+                            {renderMedia(item)}
+                        </button>
+                    ) : (
+                        <Link key={item.token} className={itemClass} to={getVideoPath(galleryName, item.token)}>
+                            {renderMedia(item)}
+                        </Link>
+                    )
+                ))}
+            </div>
+            {visibleCount < visibleMedia.length && <div ref={loadMoreRef} className="load-more"/>}
+
+            {/* photo viewer */}
+            <LightGallery
+                licenseKey="open-source-license"
+                plugins={VIEWER_PLUGINS}
+                dynamic={true}
+                dynamicEl={viewerItems}
+                onInit={(detail) => {
+                    viewerRef.current = detail.instance
+                }}
+                speed={150}
+                preload={2}
+                download={true}
+                thumbWidth={72}
+                thumbHeight="56px"
+                thumbMargin={6}
+                slideShowInterval={5000}
+                progressBar={false}
+                mobileSettings={{ controls: false, showCloseIcon: true, download: true }}
+            />
         </div>
     )
 }

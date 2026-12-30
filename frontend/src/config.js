@@ -1,8 +1,8 @@
 // engal app dev mode (console error log)
 export const DEV_MODE = true
 
-// limit elements per page
-export const ELEMENTS_PER_PAGE = 20 // max 100 recommended
+// count of elements rendered at once (more are added while scrolling)
+export const ELEMENTS_PER_PAGE = 60
 
 // current app version
 export const APP_VERSION = '4.5'

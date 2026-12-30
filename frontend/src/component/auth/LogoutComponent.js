@@ -30,7 +30,6 @@ export default function LogoutComponent() {
                 }
                 setError("API connection error")
             } finally {
-                localStorage.removeItem('login-token')
                 window.location.href = '/'
             }
         }

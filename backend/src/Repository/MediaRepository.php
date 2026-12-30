@@ -78,31 +78,52 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
-     * Finds distinct gallery names for a given user ID
+     * Finds galleries of a given user with their media counts and cover
+     *
+     * Names are decrypted here, because old non-encrypted rows can belong to the same gallery as encrypted ones
      *
      * @param int $userId The ID of the user
      *
-     * @return array<array<string>> The array of distinct gallery names
+     * @return list<array{name: string, first_token: string|null, images_count: int, videos_count: int}> The gallery list
      */
-    public function findDistinctGalleryNamesByUserId(int $userId): array
+    public function findGalleriesByUserId(int $userId): array
     {
-        $raw = $this->createQueryBuilder('m')
-            ->select('DISTINCT m.gallery_name')
+        $rows = $this->createQueryBuilder('m')
+            ->select('m.gallery_name, MIN(m.id) AS first_id, COUNT(m.id) AS media_count')
+            ->addSelect("SUM(CASE WHEN m.type LIKE '%image%' THEN 1 ELSE 0 END) AS images_count")
             ->where('m.owner_id = :user_id')
             ->setParameter('user_id', $userId)
+            ->groupBy('m.gallery_name')
+            ->orderBy('first_id', 'ASC')
             ->getQuery()
             ->getResult();
 
-        $result = [];
+        // get tokens of the gallery covers
+        $tokens = array_column(
+            $this->createQueryBuilder('m')
+                ->select('m.id, m.token')
+                ->where('m.id IN (:ids)')
+                ->setParameter('ids', array_column($rows, 'first_id'))
+                ->getQuery()
+                ->getResult(),
+            'token',
+            'id'
+        );
 
-        foreach ($raw as $row) {
-            $decrypted = $this->securityUtil->decryptName($row['gallery_name']);
-            if (!in_array($decrypted, $result, true)) {
-                $result[] = $decrypted;
-            }
+        $galleries = [];
+        foreach ($rows as $row) {
+            $name = $this->securityUtil->decryptName($row['gallery_name']);
+            $galleries[$name] ??= [
+                'name' => $name,
+                'first_token' => $tokens[$row['first_id']] ?? null,
+                'images_count' => 0,
+                'videos_count' => 0
+            ];
+            $galleries[$name]['images_count'] += (int) $row['images_count'];
+            $galleries[$name]['videos_count'] += (int) $row['media_count'] - (int) $row['images_count'];
         }
 
-        return array_map(static fn(string $name) => ['gallery_name' => $name], $result);
+        return array_values($galleries);
     }
 
     /**
@@ -129,29 +150,6 @@ class MediaRepository extends ServiceEntityRepository
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
-    }
-
-    /**
-     * Finds the first token by gallery name
-     *
-     * @param int $ownerId The account id of gallery owner
-     * @param string $galleryName The name of the gallery
-     *
-     * @return string|null The token or null if not found
-     */
-    public function findFirstTokenByProperty(int $ownerId, string $galleryName): ?string
-    {
-        $result = $this->createQueryBuilder('m')
-            ->select('m.token')
-            ->andWhere('m.gallery_name IN (:gallery_names)')
-            ->andWhere('m.owner_id = :owner_id')
-            ->setParameter('gallery_names', $this->buildGalleryNames($galleryName))
-            ->setParameter('owner_id', $ownerId)
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $result['token'] ?? null;
     }
 
     /**

@@ -7,7 +7,6 @@ use Aws\S3\S3Client;
 use App\Entity\Media;
 use App\Util\SecurityUtil;
 use Aws\Exception\AwsException;
-use App\Repository\MediaRepository;
 use Symfony\Component\String\ByteString;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,18 +27,15 @@ class StorageManager
     private S3Client $presignClient;
     private ErrorManager $errorManager;
     private SecurityUtil $securityUtil;
-    private MediaRepository $mediaRepository;
     private EntityManagerInterface $entityManager;
 
     public function __construct(
         ErrorManager $errorManager,
         SecurityUtil $securityUtil,
-        MediaRepository $mediaRepository,
         EntityManagerInterface $entityManager,
     ) {
         $this->errorManager = $errorManager;
         $this->entityManager = $entityManager;
-        $this->mediaRepository = $mediaRepository;
         $this->securityUtil = $securityUtil;
         $this->bucket = $_ENV['S3_BUCKET'];
         $this->sse = $_ENV['S3_SSE'] ?? null;
@@ -168,38 +164,6 @@ class StorageManager
         } catch (Exception $e) {
             $this->errorManager->handleError('error to store media file: ' . $e->getMessage(), JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
         }
-    }
-
-    /**
-     * Retrieves the list of gallery names associated with a specific user ID
-     *
-     * @param int $userId The ID of the user whose gallery names are to be retrieved
-     *
-     * @return array<int<0,max>,array<string,string|null>> The array containing the gallery names
-     */
-    public function getGalleryListByUserId(int $userId): array
-    {
-        $galleryNamesArray = [];
-
-        // get gallery names
-        $galleryNames = $this->mediaRepository->findDistinctGalleryNamesByUserId($userId);
-
-        // build gallery list array
-        foreach ($galleryNames as $name) {
-            // get gallery name
-            $name = $name['gallery_name'];
-
-            // decrypt gallery name
-            $nameDec = $this->securityUtil->decryptName($name);
-
-            // build gallery list array
-            $galleryNamesArray[] = [
-                'name' => $nameDec,
-                'first_token' => $this->mediaRepository->findFirstTokenByProperty($userId, $nameDec)
-            ];
-        }
-
-        return $galleryNamesArray;
     }
 
     /**

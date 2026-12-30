@@ -14,6 +14,7 @@ use App\Repository\MediaRepository;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -64,6 +65,7 @@ class MediaController extends AbstractController
     #[Response(response: 400, description: 'The token parameter not found in requets')]
     #[Response(response: 404, description: 'The media not found error')]
     #[Parameter(name: 'media_token', in: 'query', schema: new Schema(type: 'string'), description: 'Media token', required: true)]
+    #[Parameter(name: 'download', in: 'query', schema: new Schema(type: 'boolean'), description: 'Send content as file for download')]
     #[Route('/api/media/content', methods: ['GET'], name: 'api_media_content')]
     public function getContent(Request $request): mixed
     {
@@ -109,6 +111,15 @@ class MediaController extends AbstractController
         $meta = $this->storageManager->getMediaFileMeta($userId, $mediaToken);
         $downloadFileName = $meta !== null ? $mediaToken . '.' . $meta['extension'] : basename((string) $filePath);
 
+        // use original file name for download
+        $disposition = 'inline';
+        if ($request->query->getBoolean('download')) {
+            $media = $this->mediaRepository->findOneBy(['token' => $mediaToken, 'owner_id' => $userId]);
+            $extension = pathinfo($downloadFileName, PATHINFO_EXTENSION);
+            $downloadFileName = $this->securityUtil->decryptName((string) $media?->getName()) . '.' . $extension;
+            $disposition = 'attachment';
+        }
+
         // Read file content
         $decryptedContent = file_get_contents($filePath);
 
@@ -120,7 +131,11 @@ class MediaController extends AbstractController
         // set headers
         $contentType = $this->storageManager->getMediaType($mediaToken) ?? 'application/octet-stream';
         $response->headers->set('Content-Type', $contentType);
-        $response->headers->set('Content-Disposition', 'inline; filename="' . $downloadFileName . '"');
+        $response->headers->set('Content-Disposition', HeaderUtils::makeDisposition(
+            $disposition,
+            str_replace(['/', '\\'], '_', $downloadFileName),
+            $mediaToken
+        ));
         if (str_contains($contentType, 'video')) {
             $response->headers->set('Cache-Control', 'no-store');
         } else {

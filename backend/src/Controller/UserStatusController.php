@@ -63,7 +63,7 @@ class UserStatusController extends AbstractController
             'stats' => [
                 'images_count' => $mediaRepository->countMediaByType($userId),
                 'videos_count' => $mediaRepository->countMediaByType($userId, 'video'),
-                'galleries_count' => count($mediaRepository->findDistinctGalleryNamesByUserId($userId))
+                'galleries_count' => count($mediaRepository->findGalleriesByUserId($userId))
             ]
         ], JsonResponse::HTTP_OK);
     }

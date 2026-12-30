@@ -5,7 +5,6 @@ namespace App\Controller;
 use OpenApi\Attributes\Tag;
 use App\Manager\UserManager;
 use OpenApi\Attributes\Schema;
-use App\Manager\StorageManager;
 use OpenApi\Attributes\Response;
 use OpenApi\Attributes\Parameter;
 use App\Repository\MediaRepository;
@@ -25,13 +24,11 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 class GalleryController extends AbstractController
 {
     private UserManager $userManager;
-    private StorageManager $storageManager;
     private MediaRepository $mediaRepository;
 
-    public function __construct(UserManager $userManager, StorageManager $storageManager, MediaRepository $mediaRepository)
+    public function __construct(UserManager $userManager, MediaRepository $mediaRepository)
     {
         $this->userManager = $userManager;
-        $this->storageManager = $storageManager;
         $this->mediaRepository = $mediaRepository;
     }
 
@@ -54,12 +51,12 @@ class GalleryController extends AbstractController
         $userId = $this->userManager->getUserData($security)->getId();
 
         // get gallery list array
-        $galleryNamesArray = $this->storageManager->getGalleryListByUserId($userId);
+        $galleryList = $this->mediaRepository->findGalleriesByUserId($userId);
 
         return $this->json([
             'status' => 'success',
             'code' => JsonResponse::HTTP_OK,
-            'gallery_list' => $galleryNamesArray
+            'gallery_list' => $galleryList
         ], JsonResponse::HTTP_OK);
     }
 

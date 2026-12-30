@@ -4,10 +4,14 @@ namespace App\Controller;
 
 use App\Util\SecurityUtil;
 use OpenApi\Attributes\Tag;
+use OpenApi\Attributes\Items;
 use App\Manager\UserManager;
 use OpenApi\Attributes\Schema;
 use App\Manager\StorageManager;
 use OpenApi\Attributes\Response;
+use OpenApi\Attributes\Property;
+use OpenApi\Attributes\MediaType;
+use OpenApi\Attributes\RequestBody;
 use OpenApi\Attributes\Parameter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -244,6 +248,57 @@ class MediaController extends AbstractController
             'code' => JsonResponse::HTTP_OK,
             'expires_in' => $this->storageManager->getPresignedTtl(),
             'url' => $this->storageManager->generatePresignedUrl($media)
+        ], JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * Delete media of the logged-in user
+     *
+     * @param Request $request The current request object
+     * @param Security $security The security service
+     *
+     * @return JsonResponse The JSON response with count of deleted media
+     */
+    #[Tag(name: "Resources")]
+    #[Response(response: 200, description: 'The media deleted message')]
+    #[Response(response: 400, description: 'The tokens parameter not found in request')]
+    #[Response(response: 404, description: 'The media not found error')]
+    #[RequestBody(content: [new MediaType(mediaType: 'multipart/form-data', schema: new Schema(properties: [
+        new Property(property: 'tokens[]', type: 'array', items: new Items(type: 'string'), description: 'Media tokens (maximal 100)')
+    ]))])]
+    #[Route('/api/media/delete', methods: ['POST'], name: 'api_media_delete')]
+    public function deleteMedia(Request $request, Security $security): JsonResponse
+    {
+        // get logged user ID
+        $userId = $this->userManager->getUserData($security)->getId();
+
+        // get media tokens from request
+        $tokens = $request->request->all()['tokens'] ?? null;
+
+        // check if tokens are valid
+        if (!is_array($tokens) || count($tokens) < 1 || count($tokens) > 100 || array_filter($tokens, 'is_string') !== $tokens) {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_BAD_REQUEST,
+                'message' => 'tokens parameter must be array with 1 - 100 media tokens'
+            ], JsonResponse::HTTP_BAD_REQUEST);
+        }
+
+        // delete media
+        $deleted = $this->storageManager->deleteMedia($userId, array_values($tokens));
+        if ($deleted === 0) {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_NOT_FOUND,
+                'message' => 'media not found'
+            ], JsonResponse::HTTP_NOT_FOUND);
+        }
+
+        return $this->json([
+            'status' => 'success',
+            'code' => JsonResponse::HTTP_OK,
+            'message' => 'media deleted successfully',
+            'deleted_count' => $deleted
         ], JsonResponse::HTTP_OK);
     }
 }

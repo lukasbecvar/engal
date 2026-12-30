@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Tests\CustomCase;
+use App\Manager\StorageManager;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -308,5 +309,68 @@ class MediaControllerTest extends CustomCase
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
         $this->assertSame(401, $responseData['code']);
         $this->assertEquals('JWT Token not found', $responseData['message']);
+    }
+
+    /**
+     * Test delete media with invalid tokens parameter
+     *
+     * @return void
+     */
+    public function testDeleteMediaInvalidTokens(): void
+    {
+        $this->loginAndGetToken($this->client);
+
+        foreach ([[], ['tokens' => 'text'], ['tokens' => [['nested']]], ['tokens' => array_fill(0, 101, 'token')]] as $parameters) {
+            $this->client->request('POST', '/api/media/delete', $parameters);
+            $this->assertResponseStatusCodeSame(JsonResponse::HTTP_BAD_REQUEST);
+        }
+    }
+
+    /**
+     * Test that media of another user can not be deleted
+     *
+     * @return void
+     */
+    public function testDeleteMediaOfAnotherUser(): void
+    {
+        // try to delete media as another user
+        $username = 'other_' . bin2hex(random_bytes(4));
+        $this->client->request('POST', '/api/register', ['username' => $username, 'password' => 'other-password']);
+        $this->client->jsonRequest('POST', '/api/login', ['username' => $username, 'password' => 'other-password']);
+        $this->client->request('POST', '/api/media/delete', ['tokens' => [$this->mediaToken]]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_NOT_FOUND);
+
+        // media is still available for owner
+        $this->loginAndGetToken($this->client);
+        $this->client->request('GET', '/api/media/content', ['media_token' => $this->mediaToken]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * Test delete media success
+     *
+     * @return void
+     */
+    public function testDeleteMedia(): void
+    {
+        $this->loginAndGetToken($this->client);
+        $userId = $this->ensureTestUser()->getId();
+
+        // create thumbnail
+        $this->client->request('GET', '/api/thumbnail', ['token' => $this->mediaToken]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+
+        // delete media
+        $this->client->request('POST', '/api/media/delete', ['tokens' => [$this->mediaToken, 'unknown']]);
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $this->assertSame(1, $responseData['deleted_count']);
+
+        // check if data and files are deleted
+        $this->client->request('GET', '/api/media/info', ['media_token' => $this->mediaToken]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_NOT_FOUND);
+        $storageManager = self::getContainer()->get(StorageManager::class);
+        $this->assertFalse($storageManager->isMediaFileExist($userId, $this->mediaToken));
+        $this->assertFalse($storageManager->isThumbnailExist($userId, $this->mediaToken));
     }
 }

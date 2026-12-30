@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 // light gallery styles
@@ -13,16 +13,18 @@ import lgThumbnail from 'lightgallery/plugins/thumbnail'
 import lgFullscreen from 'lightgallery/plugins/fullscreen'
 
 // engal config
-import { DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
+import { DELETE_BATCH_SIZE, DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
 
 // engal utils
-import { apiRequest } from '../util/ApiUtils'
+import { apiPost, apiRequest } from '../util/ApiUtils'
 import { matchesSearch, useViewSettings } from '../util/ViewUtils'
-import { formatMediaCounts, getContentUrl, getThumbnailUrl, getVideoPath, isImage, parseApiTime } from '../util/MediaUtils'
+import { formatCount, formatMediaCounts, getContentUrl, getGalleryPath, getThumbnailUrl, getVideoPath, isImage, parseApiTime } from '../util/MediaUtils'
 
 // engal components
 import IconComponent from './sub-component/IconComponent'
 import EmptyComponent from './sub-component/EmptyComponent'
+import RenameComponent from './sub-component/RenameComponent'
+import ConfirmComponent from './sub-component/ConfirmComponent'
 import LoadingComponent from './sub-component/LoadingComponent'
 import ToolbarComponent from './sub-component/ToolbarComponent'
 import ErrorMessageComponent from './error/ErrorMessageComponent'
@@ -40,6 +42,8 @@ const VIEWER_PLUGINS = [lgZoom, lgThumbnail, lgFullscreen, lgAutoplay]
 export default function GalleryBrowserComponent() {
     const [searchParams] = useSearchParams()
     const galleryName = searchParams.get('name')
+    const { reloadGalleries } = useOutletContext()
+    const navigate = useNavigate()
 
     // references
     const viewerRef = useRef(null)
@@ -55,6 +59,13 @@ export default function GalleryBrowserComponent() {
     const [visibleCount, setVisibleCount] = useState(ELEMENTS_PER_PAGE)
     const [view, setView] = useViewSettings('gallery-view', SORT_MODES)
 
+    // edit states (selected is null if selection is not active)
+    const [selected, setSelected] = useState(null)
+    const [renaming, setRenaming] = useState(false)
+    const [deleting, setDeleting] = useState(false)
+    const [confirmDelete, setConfirmDelete] = useState(false)
+    const [actionError, setActionError] = useState(null)
+
     // get gallery data
     useEffect(() => {
         let active = true
@@ -62,6 +73,9 @@ export default function GalleryBrowserComponent() {
             setLoading(true)
             setError(null)
             setSearch('')
+            setSelected(null)
+            setRenaming(false)
+            setActionError(null)
             setVisibleCount(ELEMENTS_PER_PAGE)
             try {
                 const data = await apiRequest('/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName ?? ''))
@@ -145,6 +159,50 @@ export default function GalleryBrowserComponent() {
         viewer.openGallery(0)
     }
 
+    // add or remove media from selection
+    const toggleSelected = (item) => {
+        const tokens = new Set(selected)
+        if (!tokens.delete(item.token)) {
+            tokens.add(item.token)
+        }
+        setSelected(tokens)
+    }
+
+    // delete selected media
+    const deleteSelected = async () => {
+        const tokens = [...selected]
+        const deleted = new Set()
+        setDeleting(true)
+        setActionError(null)
+        try {
+            while (deleted.size < tokens.length) {
+                const batch = tokens.slice(deleted.size, deleted.size + DELETE_BATCH_SIZE)
+                await apiPost('/api/media/delete', { tokens: batch })
+                batch.forEach((token) => deleted.add(token))
+            }
+            setSelected(null)
+        } catch (error) {
+            setSelected(new Set(tokens.filter((token) => !deleted.has(token))))
+            setActionError('Unable to delete selected media: ' + error.message)
+        }
+        setDeleting(false)
+        setConfirmDelete(false)
+        reloadGalleries()
+
+        // empty gallery does not exist
+        const remaining = media.filter((item) => !deleted.has(item.token))
+        setMedia(remaining)
+        if (remaining.length === 0) {
+            navigate('/', { replace: true })
+        }
+    }
+
+    // open gallery with new name
+    const handleRenamed = (newName) => {
+        reloadGalleries()
+        navigate(getGalleryPath(newName), { replace: true })
+    }
+
     // show loading component
     if (loading) {
         return <LoadingComponent/>
@@ -159,6 +217,7 @@ export default function GalleryBrowserComponent() {
     const renderMedia = (item) => (
         <>
             <ThumbnailComponent token={item.token} alt={item.name}/>
+            {selected && <span className="select-badge"><IconComponent name={selected.has(item.token) ? 'check' : null} size={16}/></span>}
             {!isImage(item) && <span className="play-badge"><IconComponent name="play"/></span>}
             {!isImage(item) && view.grid && <span className="length-badge">{item.length}</span>}
             <span className={view.grid ? 'tile-label' : 'row-label'}>
@@ -175,18 +234,49 @@ export default function GalleryBrowserComponent() {
     return (
         <div className="page">
             <div className="page-header">
-                <h1 title={galleryName}>{galleryName}</h1>
-                {photos.length > 0 &&
-                    <button type="button" className="button" onClick={startSlideshow}>
-                        <IconComponent name="presentation" size={18}/>
-                        <span>Slideshow</span>
-                    </button>
-                }
-                <Link to={'/upload?name=' + encodeURIComponent(galleryName)} className="button">
-                    <IconComponent name="upload" size={18}/>
-                    <span>Upload</span>
-                </Link>
+                {renaming ? (
+                    <RenameComponent galleryName={galleryName} onRenamed={handleRenamed} onCancel={() => setRenaming(false)}/>
+                ) : selected ? (
+                    <>
+                        <h1>{formatCount(selected.size, 'item', 'items')} selected</h1>
+                        <button type="button" className="button" onClick={() => setSelected(new Set(visibleMedia.map((item) => item.token)))}>
+                            <IconComponent name="check-circle" size={18}/>
+                            <span>Select all</span>
+                        </button>
+                        <button type="button" className="button danger-text" disabled={selected.size === 0} onClick={() => setConfirmDelete(true)}>
+                            <IconComponent name="trash" size={18}/>
+                            <span>Delete</span>
+                        </button>
+                        <button type="button" className="button" onClick={() => setSelected(null)}>
+                            <IconComponent name="close" size={18}/>
+                            <span>Cancel</span>
+                        </button>
+                    </>
+                ) : (
+                    <>
+                        <h1 title={galleryName}>{galleryName}</h1>
+                        {photos.length > 0 &&
+                            <button type="button" className="button" onClick={startSlideshow}>
+                                <IconComponent name="presentation" size={18}/>
+                                <span>Slideshow</span>
+                            </button>
+                        }
+                        <button type="button" className="button" onClick={() => setRenaming(true)}>
+                            <IconComponent name="edit" size={18}/>
+                            <span>Rename</span>
+                        </button>
+                        <button type="button" className="button" onClick={() => setSelected(new Set())}>
+                            <IconComponent name="check-circle" size={18}/>
+                            <span>Select</span>
+                        </button>
+                        <Link to={'/upload?name=' + encodeURIComponent(galleryName)} className="button">
+                            <IconComponent name="upload" size={18}/>
+                            <span>Upload</span>
+                        </Link>
+                    </>
+                )}
             </div>
+            {actionError && <p className="action-error" role="alert">{actionError}</p>}
             <ToolbarComponent
                 info={formatMediaCounts(photosCount, media.length - photosCount)}
                 search={search}
@@ -204,7 +294,17 @@ export default function GalleryBrowserComponent() {
             {/* media list */}
             <div className={view.grid ? 'media-grid' : 'media-list'} style={{ '--thumb-size': view.thumbSize + 'px' }}>
                 {visibleMedia.slice(0, visibleCount).map((item) => (
-                    isImage(item) ? (
+                    selected ? (
+                        <button
+                            type="button"
+                            key={item.token}
+                            className={`${itemClass} ${selected.has(item.token) ? 'selected' : ''}`}
+                            aria-pressed={selected.has(item.token)}
+                            onClick={() => toggleSelected(item)}
+                        >
+                            {renderMedia(item)}
+                        </button>
+                    ) : isImage(item) ? (
                         <button type="button" key={item.token} className={itemClass} onClick={() => openViewer(item)}>
                             {renderMedia(item)}
                         </button>
@@ -216,6 +316,18 @@ export default function GalleryBrowserComponent() {
                 ))}
             </div>
             {visibleCount < visibleMedia.length && <div ref={loadMoreRef} className="load-more"/>}
+
+            {/* delete confirmation */}
+            {confirmDelete &&
+                <ConfirmComponent
+                    title={`Delete ${formatCount(selected.size, 'item', 'items')}?`}
+                    message="Selected photos and videos will be permanently deleted from the storage."
+                    confirmLabel="Delete"
+                    busy={deleting}
+                    onConfirm={deleteSelected}
+                    onCancel={() => setConfirmDelete(false)}
+                />
+            }
 
             {/* photo viewer */}
             <LightGallery

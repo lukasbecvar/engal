@@ -159,6 +159,29 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
+     * Rename gallery
+     *
+     * @param int $ownerId The owner ID
+     * @param string $galleryName The current gallery name
+     * @param string $newName The new gallery name
+     *
+     * @return void
+     */
+    public function renameGallery(int $ownerId, string $galleryName, string $newName): void
+    {
+        $this->createQueryBuilder('m')
+            ->update()
+            ->set('m.gallery_name', ':new_name')
+            ->where('m.owner_id = :owner_id')
+            ->andWhere('m.gallery_name IN (:gallery_names)')
+            ->setParameter('owner_id', $ownerId)
+            ->setParameter('new_name', $this->securityUtil->encryptName($newName))
+            ->setParameter('gallery_names', $this->buildGalleryNames($galleryName))
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * Build possible stored variants (encrypted + legacy plaintext) for queries
      *
      * @return array<int, string> The array of possible stored variants

@@ -119,6 +119,14 @@ a:hover { text-decoration: underline; }
 
 .button.primary:hover { background: var(--accent-hover); }
 
+.button.danger {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.button.danger:hover { background: #b91c1c; }
+.button.danger-text { color: var(--danger); }
+
 .button:disabled {
     opacity: 0.5;
     cursor: default;
@@ -530,6 +538,55 @@ a:hover { text-decoration: underline; }
     line-height: 42px;
 }
 
+.rename-form {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.rename-form input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.rename-error,
+.action-error { color: var(--danger); }
+.rename-error { flex-basis: 100%; }
+.action-error { margin-bottom: 10px; }
+
+.confirm-dialog {
+    width: min(420px, calc(100vw - 32px));
+    margin: auto;
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.confirm-dialog h2 { font-size: 18px; }
+
+.confirm-dialog p {
+    margin: 8px 0 20px;
+    color: var(--muted);
+}
+
+.confirm-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
 .toolbar {
     position: sticky;
     top: 0;
@@ -662,6 +719,30 @@ a:hover { text-decoration: underline; }
     opacity: 0;
     transition: opacity var(--transition);
 }
+
+.select-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+}
+
+.selected .select-badge {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.tile.selected { box-shadow: 0 0 0 3px var(--accent); }
+.row.selected { background: var(--accent-soft); }
 
 .tile:hover .tile-label,
 .tile:focus-visible .tile-label,

@@ -167,6 +167,28 @@ class StorageManager
     }
 
     /**
+     * Delete media of a specific user (database data and files)
+     *
+     * @param int $userId The media owner id
+     * @param list<string> $tokens The media tokens
+     *
+     * @return int The count of deleted media (unknown tokens are skipped)
+     */
+    public function deleteMedia(int $userId, array $tokens): int
+    {
+        $deleted = 0;
+        foreach ($this->mediaRepository->findBy(['token' => $tokens, 'owner_id' => $userId]) as $media) {
+            // delete file first, media without file can be deleted again
+            $this->deleteMediaFile($userId, (string) $media->getToken());
+            $this->entityManager->remove($media);
+            $this->entityManager->flush();
+            $deleted++;
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Delete media file and its thumbnail from storage
      *
      * @param int $userId The media owner id

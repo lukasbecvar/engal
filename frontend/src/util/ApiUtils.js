@@ -36,6 +36,25 @@ export async function apiRequest(path, options = {}) {
 }
 
 /**
+ * Send form data to the API.
+ * @param {string} path - The API path.
+ * @param {Object} data - The form values, arrays are sent as name[].
+ * @returns {Object} - The response data.
+ * @throws {Error} - If the request is not successful.
+ */
+export function apiPost(path, data) {
+    const formData = new FormData()
+    Object.entries(data).forEach(([name, value]) => {
+        if (Array.isArray(value)) {
+            value.forEach((item) => formData.append(name + '[]', item))
+        } else {
+            formData.append(name, value)
+        }
+    })
+    return apiRequest(path, { method: 'POST', body: formData })
+}
+
+/**
  * Checks if the API at the specified URL is available.
  * @param {string} url - The URL of the API.
  * @returns {boolean} - True if the API is available, false otherwise.

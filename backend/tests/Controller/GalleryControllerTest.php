@@ -3,6 +3,8 @@
 namespace App\Tests\Controller;
 
 use App\Tests\CustomCase;
+use App\Repository\MediaRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -164,5 +166,44 @@ class GalleryControllerTest extends CustomCase
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
         $this->assertSame(401, $responseData['code']);
         $this->assertEquals('JWT Token not found', $responseData['message']);
+    }
+
+    /**
+     * Test rename gallery
+     *
+     * @return void
+     */
+    public function testRenameGallery(): void
+    {
+        // create gallery with random name
+        $user = $this->ensureTestUser();
+        $token = $this->createTestMedia($user);
+        $name = 'rename ' . bin2hex(random_bytes(4));
+        $repository = self::getContainer()->get(MediaRepository::class);
+        $media = $repository->findOneBy(['token' => $token]);
+        $media->setGalleryName($name); // not encrypted name from old version
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->createTestMedia($user);
+        $this->loginAndGetToken($this->client);
+
+        // check errors
+        $cases = [
+            [$name, ' ', JsonResponse::HTTP_BAD_REQUEST],
+            [$name, str_repeat('a', $_ENV['MAX_GALLERY_NAME_LENGTH'] + 1), JsonResponse::HTTP_BAD_REQUEST],
+            ['unknown gallery', 'new name', JsonResponse::HTTP_NOT_FOUND],
+            [$name, 'testing gallery', JsonResponse::HTTP_CONFLICT]
+        ];
+        foreach ($cases as [$galleryName, $newName, $code]) {
+            $this->client->request('POST', '/api/gallery/rename', ['gallery_name' => $galleryName, 'new_name' => $newName]);
+            $this->assertResponseStatusCodeSame($code);
+        }
+
+        // rename gallery
+        $this->client->request('POST', '/api/gallery/rename', ['gallery_name' => $name, 'new_name' => $name . ' & co']);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $this->client->request('GET', '/api/gallery/data', ['gallery_name' => $name]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_NOT_FOUND);
+        $this->client->request('GET', '/api/gallery/data', ['gallery_name' => $name . ' & co']);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
     }
 }

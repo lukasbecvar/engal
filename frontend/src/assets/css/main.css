@@ -1123,7 +1123,16 @@ a:hover { text-decoration: underline; }
 }
 
 @media screen and (max-width: 560px) {
-    .page-header .button span { display: none; }
+    /* only icons, text stays for screen readers */
+    .page-header .button { position: relative; }
+
+    .page-header .button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
     .sort-field { position: relative; }
     .sort-field select { position: absolute; inset: 0; width: 100%; opacity: 0; }
     .sort-field:focus-within { outline: 2px solid var(--accent); }

@@ -1,0 +1,37 @@
+name: Frontend
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+
+jobs:
+  frontend:
+    name: Frontend tests & build
+    runs-on: ubuntu-latest
+    steps:
+    # checkout code
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # setup node
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    # install project dependencies
+    - name: Install dependencies
+      run: npm install --no-audit --no-fund
+      working-directory: ./frontend
+
+    # run frontend tests
+    - name: Run tests
+      run: npm test
+      working-directory: ./frontend
+
+    # build production files
+    - name: Build
+      run: npm run build
+      working-directory: ./frontend

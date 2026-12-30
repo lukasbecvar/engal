@@ -29,55 +29,6 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
-     * Find all media items by owner ID
-     *
-     * @param int $ownerId The ID of the owner whose media items to retrieve
-     *
-     * @return array<array<int|string>> An array containing all media items belonging to the specified owner
-     */
-    public function findAllMediaByOwnerId(int $ownerId): array
-    {
-        return $this->createQueryBuilder('m')
-            ->select('m.id, m.owner_id, m.type, m.token')
-            ->where('m.owner_id = :owner_id')
-            ->setParameter('owner_id', $ownerId)
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * Finds all media items by gallery name for a given owner
-     *
-     * @param int    $ownerId     The ID of the owner
-     * @param string $galleryName The name of the gallery
-     *
-     * @return array<array<int|string>> An array containing the found media items
-     */
-    public function findAllMediaByGalleryName(int $ownerId, string $galleryName): array
-    {
-        return $this->createQueryBuilder('m')
-            ->select('m.id, m.owner_id, m.type, m.token')
-            ->where('m.owner_id = :owner_id AND m.gallery_name IN (:gallery_names)')
-            ->setParameter('owner_id', $ownerId)
-            ->setParameter('gallery_names', $this->buildGalleryNames($galleryName))
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * Retrieves all media files from the repository
-     *
-     * This method fetches all media files from the database and returns an array of media data,
-     * including the media ID, owner ID, type, and token
-     *
-     * @return array<array<int|string>> The array containing media data, each element representing a media file
-     */
-    public function findAllMedia(): array
-    {
-        return $this->createQueryBuilder('m')->select('m.id, m.owner_id, m.type, m.token')->getQuery()->getResult();
-    }
-
-    /**
      * Finds galleries of a given user with their media counts and cover
      *
      * Names are decrypted here, because old non-encrypted rows can belong to the same gallery as encrypted ones
@@ -127,32 +78,6 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
-     * Counts the number of media records based on owner ID and type
-     *
-     * @param int         $ownerId The ID of the owner
-     * @param string|null $type    (Optional) The type of media. If null, counts all media containing 'image' in type
-     *
-     * @return int The number of media records
-     */
-    public function countMediaByType(int $ownerId, ?string $type = null): int
-    {
-        $qb = $this->createQueryBuilder('m')
-            ->select('COUNT(m.id)')
-            ->andWhere('m.owner_id = :owner_id')
-            ->setParameter('owner_id', $ownerId);
-
-        // select where parameter
-        if ($type == null) {
-            $qb->andWhere($qb->expr()->like('m.type', ':type'))->setParameter('type', '%' . $type . '%');
-        } else {
-            // select image types
-            $qb->andWhere($qb->expr()->notLike('m.type', ':type'))->setParameter('type', '%image%');
-        }
-
-        return (int) $qb->getQuery()->getSingleScalarResult();
-    }
-
-    /**
      * Checks if a gallery exists for a given owner ID and gallery name
      *
      * @param int    $ownerId     The ID of the owner
@@ -175,50 +100,62 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
-     * Finds all media associated with a given gallery name and owner ID
+     * Find media of gallery with decrypted names, photos are first
      *
-     * @param int    $ownerId     The ID of the owner
-     * @param string $galleryName The name of the gallery
+     * @param int $ownerId The owner ID
+     * @param string $galleryName The gallery name
      *
-     * @return array<mixed> The array of media entities
+     * @return list<array<string, int|string|null>> The gallery media
      */
-    public function findAllByProperty(int $ownerId, string $galleryName): array
+    public function findGalleryMedia(int $ownerId, string $galleryName): array
     {
-        $qb = $this->createQueryBuilder('m')
-            ->andWhere('m.gallery_name IN (:gallery_names)')
-            ->setParameter('gallery_names', $this->buildGalleryNames($galleryName))
-            ->andWhere('m.owner_id = :owner_id')
-            ->setParameter('owner_id', $ownerId);
-
-        $result = $qb->getQuery()->getResult();
-
-        // defalut media places
         $images = [];
         $videos = [];
 
-        // split result types
-        foreach ($result as $media) {
-            // get encrypted name
-            $name = $media->getName();
+        foreach ($this->findMedia($ownerId, $galleryName) as $media) {
+            // entity keeps encrypted name, otherwise next flush would save the decrypted one
+            $data = [
+                'id' => $media->getId(),
+                'name' => $this->securityUtil->decryptName((string) $media->getName()),
+                'token' => $media->getToken(),
+                'type' => $media->getType(),
+                'length' => $media->getLength(),
+                'ownerId' => $media->getOwnerId(),
+                'uploadTime' => $media->getUploadTime(),
+                'lastEditTime' => $media->getLastEditTime()
+            ];
 
-            // decrypt name
-            $name = $this->securityUtil->decryptName((string) $name);
-
-            // set decrypted name
-            $media->setName($name);
-
-            if (str_contains($media->getType(), 'image')) {
-                $images[] = $media;
+            // split result types
+            if (str_contains((string) $media->getType(), 'image')) {
+                $images[] = $data;
             } else {
-                $videos[] = $media;
+                $videos[] = $data;
             }
         }
 
-        // merge results
-        $mergedResult = array_merge($images, $videos);
+        return array_merge($images, $videos);
+    }
 
-        // return final content list
-        return $mergedResult;
+    /**
+     * Find media entities
+     *
+     * @param int|null $ownerId The owner ID (null for all users)
+     * @param string|null $galleryName The gallery name (null for all galleries)
+     *
+     * @return list<Media> The media list
+     */
+    public function findMedia(?int $ownerId = null, ?string $galleryName = null): array
+    {
+        $qb = $this->createQueryBuilder('m')->orderBy('m.id', 'ASC');
+
+        if ($ownerId !== null) {
+            $qb->andWhere('m.owner_id = :owner_id')->setParameter('owner_id', $ownerId);
+        }
+        if ($galleryName !== null) {
+            $qb->andWhere('m.gallery_name IN (:gallery_names)')->setParameter('gallery_names', $this->buildGalleryNames($galleryName));
+        }
+
+        return $qb->getQuery()->getResult();
     }
 
     /**

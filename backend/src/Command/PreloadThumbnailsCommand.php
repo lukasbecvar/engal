@@ -40,10 +40,12 @@ class PreloadThumbnailsCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         try {
-            $io->success('Thumbnails preload processing...');
+            $io->title('Thumbnails preload processing...');
 
             // run preload process
-            $this->thumbnailManager->preloadAllThumbnails('console_command');
+            $this->thumbnailManager->preloadThumbnails(onProgress: function (int $done, int $total, string $token, ?string $error) use ($io) {
+                $io->text('(' . $done . '/' . $total . ') ' . $token . ($error === null ? ' completed' : ' failed: ' . $error));
+            });
 
             // return success output
             $io->success('Thumbnails preload success');

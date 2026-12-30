@@ -9,8 +9,6 @@ use OpenApi\Attributes\Schema;
 use App\Manager\StorageManager;
 use OpenApi\Attributes\Response;
 use OpenApi\Attributes\Parameter;
-use App\Manager\AuthTokenManager;
-use App\Repository\MediaRepository;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -31,21 +29,15 @@ class MediaController extends AbstractController
     private UserManager $userManager;
     private SecurityUtil $securityUtil;
     private StorageManager $storageManager;
-    private MediaRepository $mediaRepository;
-    private AuthTokenManager $authTokenManager;
 
     public function __construct(
         UserManager $userManager,
         SecurityUtil $securityUtil,
-        StorageManager $storageManager,
-        MediaRepository $mediaRepository,
-        AuthTokenManager $authTokenManager
+        StorageManager $storageManager
     ) {
         $this->userManager = $userManager;
         $this->securityUtil = $securityUtil;
         $this->storageManager = $storageManager;
-        $this->mediaRepository = $mediaRepository;
-        $this->authTokenManager = $authTokenManager;
     }
 
     /**
@@ -57,8 +49,9 @@ class MediaController extends AbstractController
      * with an appropriate error message and status code
      *
      * @param Request $request The current request object
+     * @param Security $security The security service
      *
-     * @return mixed A streamed response with the content file, or a JSON response with an error message
+     * @return JsonResponse|StreamedResponse A streamed response with the content file, or a JSON response with an error message
      */
     #[Tag(name: "Resources")]
     #[Response(response: 200, description: 'The success photo content resource')]
@@ -67,38 +60,26 @@ class MediaController extends AbstractController
     #[Parameter(name: 'media_token', in: 'query', schema: new Schema(type: 'string'), description: 'Media token', required: true)]
     #[Parameter(name: 'download', in: 'query', schema: new Schema(type: 'boolean'), description: 'Send content as file for download')]
     #[Route('/api/media/content', methods: ['GET'], name: 'api_media_content')]
-    public function getContent(Request $request): mixed
+    public function getContent(Request $request, Security $security): JsonResponse|StreamedResponse
     {
-        // get auth token from request
-        $authToken = $this->authTokenManager->getTokenFromRequest($request);
+        // get logged user ID
+        $userId = $this->userManager->getUserData($security)->getId();
 
         // get media token from request
         $mediaToken = $request->query->get('media_token');
 
         // check if token set
-        if (!isset($mediaToken) || empty($authToken)) {
+        if (!isset($mediaToken)) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
-                'message' => 'auth token & media_token parameter is required'
+                'message' => 'media_token parameter is required'
             ], JsonResponse::HTTP_BAD_REQUEST);
         }
 
-        // check if token is valid
-        if (!$this->authTokenManager->isTokenValid($authToken)) {
-            return $this->json([
-                'status' => 'error',
-                'code' => JsonResponse::HTTP_UNAUTHORIZED,
-                'message' => 'invalid JWT token'
-            ], JsonResponse::HTTP_UNAUTHORIZED);
-        }
-
-        // get user id from auth token
-        $username = $this->authTokenManager->decodeToken($authToken)['username'];
-        $userId = $this->userManager->getUserRepo($username)->getId();
-
         // check if media exists
-        if (!$this->storageManager->isMediaExist($userId, $mediaToken)) {
+        $media = $this->storageManager->getMedia($userId, $mediaToken);
+        if ($media === null) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_NOT_FOUND,
@@ -106,43 +87,47 @@ class MediaController extends AbstractController
             ], JsonResponse::HTTP_NOT_FOUND);
         }
 
-        // get file path
-        $filePath = $this->storageManager->getMediaFile($userId, $mediaToken);
-        $meta = $this->storageManager->getMediaFileMeta($userId, $mediaToken);
-        $downloadFileName = $meta !== null ? $mediaToken . '.' . $meta['extension'] : basename((string) $filePath);
+        // set cache headers, content of token never changes
+        $response = new StreamedResponse();
+        $response->setCache(['private' => true, 'max_age' => 604800, 'etag' => $mediaToken]);
+        if ($response->isNotModified($request)) {
+            return $response;
+        }
+
+        // open file, only the requested part is read from storage
+        $file = $this->storageManager->openMediaFile($media, $request->headers->get('Range'));
+        if ($file['range'] !== null) {
+            $response->setStatusCode(JsonResponse::HTTP_PARTIAL_CONTENT);
+            $response->headers->set('Content-Range', $file['range']);
+        }
 
         // use original file name for download
-        $disposition = 'inline';
-        if ($request->query->getBoolean('download')) {
-            $media = $this->mediaRepository->findOneBy(['token' => $mediaToken, 'owner_id' => $userId]);
-            $extension = pathinfo($downloadFileName, PATHINFO_EXTENSION);
-            $downloadFileName = $this->securityUtil->decryptName((string) $media?->getName()) . '.' . $extension;
-            $disposition = 'attachment';
-        }
+        $isDownload = $request->query->getBoolean('download');
+        $name = $isDownload ? $this->securityUtil->decryptName((string) $media->getName()) : $mediaToken;
 
-        // Read file content
-        $decryptedContent = file_get_contents($filePath);
-
-        // create a StreamedResponse with decrypted content
-        $response = new StreamedResponse(function () use ($decryptedContent) {
-            echo $decryptedContent;
-        });
-
-        // set headers
-        $contentType = $this->storageManager->getMediaType($mediaToken) ?? 'application/octet-stream';
-        $response->headers->set('Content-Type', $contentType);
-        $response->headers->set('Content-Disposition', HeaderUtils::makeDisposition(
-            $disposition,
-            str_replace(['/', '\\'], '_', $downloadFileName),
-            $mediaToken
-        ));
-        if (str_contains($contentType, 'video')) {
-            $response->headers->set('Cache-Control', 'no-store');
-        } else {
-            $response->headers->set('Cache-Control', 'public, max-age=604800');
-        }
+        // set content headers
         $response->headers->set('Accept-Ranges', 'bytes');
-        $response->headers->set('Content-Length', (string) strlen($decryptedContent));
+        $response->headers->set('Content-Length', (string) $file['length']);
+        $response->headers->set('Content-Type', $media->getType() ?? 'application/octet-stream');
+        $response->headers->set('Content-Disposition', HeaderUtils::makeDisposition(
+            $isDownload ? HeaderUtils::DISPOSITION_ATTACHMENT : HeaderUtils::DISPOSITION_INLINE,
+            str_replace(['/', '\\'], '_', $name) . '.' . $file['extension'],
+            $mediaToken . '.' . $file['extension']
+        ));
+
+        // uploaded file must not run scripts, even if it is html or svg
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; sandbox");
+
+        // send file by small parts
+        $stream = $file['stream'];
+        $response->setCallback(function () use ($stream) {
+            while (!$stream->eof()) {
+                echo $stream->read(65536);
+                flush();
+            }
+            $stream->close();
+        });
 
         // return streamed response
         return $response;
@@ -182,7 +167,7 @@ class MediaController extends AbstractController
         }
 
         // get media info
-        $media = $this->mediaRepository->findOneBy(['token' => $mediaToken, 'owner_id' => $userId]);
+        $media = $this->storageManager->getMedia($userId, $mediaToken);
 
         // check if media exist
         if ($media == null) {
@@ -201,7 +186,7 @@ class MediaController extends AbstractController
             'name' => $name,
             'token' => $media->getToken(),
             'type' => $media->getType(),
-            'length' => $media->GetLength(),
+            'length' => $media->getLength(),
             'owner_id' => $media->getOwnerId(),
             'upload_time' => $media->getUploadTime(),
             'last_edit_time' => $media->getLastEditTime()
@@ -233,8 +218,6 @@ class MediaController extends AbstractController
     {
         $userId = $this->userManager->getUserData($security)->getId();
         $mediaToken = $request->query->get('media_token');
-        $ttl = $request->query->getInt('ttl', $this->storageManager->getDefaultPresignedTtl());
-        $ttl = max(300, min($ttl, 3600));
 
         // check if media token is set
         if (!isset($mediaToken)) {
@@ -246,7 +229,8 @@ class MediaController extends AbstractController
         }
 
         // check if media exist
-        if (!$this->storageManager->isMediaExist($userId, $mediaToken)) {
+        $media = $this->storageManager->getMedia($userId, $mediaToken);
+        if ($media === null) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_NOT_FOUND,
@@ -254,22 +238,12 @@ class MediaController extends AbstractController
             ], JsonResponse::HTTP_NOT_FOUND);
         }
 
-        // generate presigned url
-        $url = $this->storageManager->generatePresignedUrl($userId, $mediaToken, $ttl);
-        if ($url === null) {
-            return $this->json([
-                'status' => 'error',
-                'code' => JsonResponse::HTTP_INTERNAL_SERVER_ERROR,
-                'message' => 'unable to generate presigned url'
-            ], JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
-        }
-
         // return success response
         return $this->json([
             'status' => 'success',
             'code' => JsonResponse::HTTP_OK,
-            'expires_in' => $ttl,
-            'url' => $url
+            'expires_in' => $this->storageManager->getPresignedTtl(),
+            'url' => $this->storageManager->generatePresignedUrl($media)
         ], JsonResponse::HTTP_OK);
     }
 }

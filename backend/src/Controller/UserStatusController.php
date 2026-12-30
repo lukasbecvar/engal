@@ -32,7 +32,7 @@ class UserStatusController extends AbstractController
      *
      * This endpoint retrieves user status data and returns it in JSON format
      *
-     * @param UserManager $userManager The user manager service
+     * @param MediaRepository $mediaRepository The media repository
      * @param Security $security The security service
      *
      * @return JsonResponse The JSON response containing user status data
@@ -41,13 +41,13 @@ class UserStatusController extends AbstractController
     #[Response(response: 200, description: 'The user data json')]
     #[Response(response: 401, description: 'The JWT token Invalid message')]
     #[Route('/api/user/status', methods: ['GET'], name: 'api_user_status')]
-    public function getUserStatus(MediaRepository $mediaRepository, UserManager $userManager, Security $security): JsonResponse
+    public function getUserStatus(MediaRepository $mediaRepository, Security $security): JsonResponse
     {
         // get user data
-        $userData = $userManager->getUserData($security);
+        $userData = $this->userManager->getUserData($security);
 
-        // get logged user ID
-        $userId = $this->userManager->getUserData($security)->getId();
+        // get user galleries with media counts
+        $galleries = $mediaRepository->findGalleriesByUserId($userData->getId());
 
         // return user data
         return $this->json([
@@ -61,9 +61,9 @@ class UserStatusController extends AbstractController
                 'ip_address' => $userData->getIpAddress()
             ],
             'stats' => [
-                'images_count' => $mediaRepository->countMediaByType($userId),
-                'videos_count' => $mediaRepository->countMediaByType($userId, 'video'),
-                'galleries_count' => count($mediaRepository->findGalleriesByUserId($userId))
+                'images_count' => array_sum(array_column($galleries, 'images_count')),
+                'videos_count' => array_sum(array_column($galleries, 'videos_count')),
+                'galleries_count' => count($galleries)
             ]
         ], JsonResponse::HTTP_OK);
     }

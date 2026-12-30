@@ -54,17 +54,20 @@ class CheckStorageIntegrityCommand extends Command
 
             // get all media database & storage list
             $mediaFiles = $this->storageManager->getAllMediaFiles();
-            $mediaDatabase = $this->mediaRepository->findAllMedia();
+            $mediaDatabase = $this->mediaRepository->findMedia();
+            $databaseTokens = [];
 
             // check database with storage data
             foreach ($mediaDatabase as $media) {
+                $databaseTokens[$media->getOwnerId() . '/' . $media->getToken()] = true;
+
                 // print status
-                $io->text('checking ' . $media['token'] . ' media file integrity');
+                $io->text('checking ' . $media->getToken() . ' media file integrity');
 
                 // check file found
-                if ($this->storageManager->isMediaExist($media['owner_id'], $media['token'], false) == false) {
+                if (!$this->storageManager->isMediaFileExist((int) $media->getOwnerId(), (string) $media->getToken())) {
                     $error = true;
-                    $io->error('error: ' . $media['token'] . ' data file not found');
+                    $io->error('error: ' . $media->getToken() . ' data file not found');
                 }
             }
 
@@ -74,7 +77,7 @@ class CheckStorageIntegrityCommand extends Command
                 $io->text('checking ' . $media['token'] . ' media entity integrity');
 
                 // check file found
-                if ($this->storageManager->getMediaEntityRepository(['token' => $media['token'], 'owner_id' => $media['user_id']]) == null) {
+                if (!isset($databaseTokens[$media['user_id'] . '/' . $media['token']])) {
                     $error = true;
                     $io->error('error: ' . $media['token'] . ' data entity not found');
                 }
@@ -82,7 +85,7 @@ class CheckStorageIntegrityCommand extends Command
 
             // check if error in process
             if ($error) {
-                // log success check
+                // log failed check
                 $this->logManager->log('integrity-check', 'integrity check exited with error status');
 
                 $io->error('Integrity error found');

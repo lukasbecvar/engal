@@ -144,7 +144,7 @@ abstract class CustomCase extends WebTestCase
             $this->fail('Failed to create media entity for test');
         }
 
-        $storageManager->storeMediaFile($token, $uploaded, $user->getId(), 'photos');
+        $storageManager->storeMediaFile($token, $uploaded, $user->getId());
 
         return $token;
     }

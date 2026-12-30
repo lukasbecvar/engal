@@ -110,12 +110,25 @@ class UploadController extends AbstractController
     )]
     #[Response(response: 200, description: 'File upload success message')]
     #[Response(response: 400, description: 'Bad data request error')]
+    #[Response(response: 403, description: 'File upload is disabled by server admin')]
     #[Response(response: 500, description: 'Internal upload error')]
     #[Route('/api/upload', methods: ['POST'], name: 'api_file_upload')]
     public function fileUpload(Request $request, Security $security): JsonResponse
     {
-        // get files from request
+        // check if upload is enabled
+        if ($_ENV['FILE_UPLOAD_STATUS'] != 'true') {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_FORBIDDEN,
+                'message' => 'File upload is disabled by server admin'
+            ], JsonResponse::HTTP_FORBIDDEN);
+        }
+
+        // get files from request (one file can be sent without array)
         $uploadedFiles = $request->files->get('files');
+        if ($uploadedFiles instanceof UploadedFile) {
+            $uploadedFiles = [$uploadedFiles];
+        }
 
         // get gallery name from request
         $galleryName = $request->request->get('gallery_name');
@@ -153,18 +166,29 @@ class UploadController extends AbstractController
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
-                'message' => 'maximum number of allowable file uploads (2000) has been exceeded.'
+                'message' => 'maximum number of allowable file uploads (' . $_ENV['MAX_FILES_COUNT'] . ') has been exceeded.'
             ], JsonResponse::HTTP_BAD_REQUEST);
+        }
+
+        // check if all files were received
+        foreach ($uploadedFiles as $file) {
+            if (!$file->isValid()) {
+                return $this->json([
+                    'status' => 'error',
+                    'code' => JsonResponse::HTTP_BAD_REQUEST,
+                    'message' => 'file ' . $file->getClientOriginalName() . ' was not uploaded: ' . $file->getErrorMessage()
+                ], JsonResponse::HTTP_BAD_REQUEST);
+            }
         }
 
         // max files size check
         $maxFileSizeBytes = $_ENV['MAX_FILES_SIZE'] * 1024 * 1024 * 1024; // get GB
         foreach ($uploadedFiles as $file) {
-            if ($file instanceof UploadedFile && $file->getSize() > $maxFileSizeBytes) {
+            if ($file->getSize() > $maxFileSizeBytes) {
                 return $this->json([
                     'status' => 'error',
                     'code' => JsonResponse::HTTP_BAD_REQUEST,
-                    'message' => 'maximum file size (20 GB) has been exceeded for file: ' . $file->getClientOriginalName()
+                    'message' => 'maximum file size (' . $_ENV['MAX_FILES_SIZE'] . ' GB) has been exceeded for file: ' . $file->getClientOriginalName()
                 ], JsonResponse::HTTP_BAD_REQUEST);
             }
         }
@@ -188,6 +212,9 @@ class UploadController extends AbstractController
         // get uploader user data
         $userData = $this->userManager->getUserData($security);
 
+        // tokens of files already saved in storage
+        $storedTokens = [];
+
         // init getID lib
         $getID3 = new getID3();
 
@@ -200,7 +227,7 @@ class UploadController extends AbstractController
                 $videoLength = '00:00';
 
                 // get video length (best effort)
-                if ($file instanceof UploadedFile && str_contains((string) $file->getMimeType(), 'video')) {
+                if (str_contains((string) $file->getMimeType(), 'video')) {
                     $fileInfo = $getID3->analyze($file->getPathname());
                     if (!empty($fileInfo['playtime_string'])) {
                         $videoLength = $fileInfo['playtime_string'];
@@ -217,6 +244,8 @@ class UploadController extends AbstractController
                     'upload_time' => date('d.m.Y H:i:s'),
                 ]);
 
+                $storedTokens[] = $token;
+
                 // store media file
                 $this->storageManager->storeMediaFile($token, $file, $ownerId);
             }
@@ -224,6 +253,11 @@ class UploadController extends AbstractController
             $this->entityManager->commit(); // commit transaction
         } catch (Exception $e) {
             $this->entityManager->rollback();
+
+            // delete files without database data
+            foreach ($storedTokens as $token) {
+                $this->storageManager->deleteMediaFile($userData->getId(), $token);
+            }
             $this->errorManager->handleError('error to upload media: ' . $e->getMessage(), JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
         }
 

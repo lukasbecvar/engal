@@ -103,7 +103,7 @@ class GalleryController extends AbstractController
         }
 
         // get gallery content
-        $gallery_content = $this->mediaRepository->findAllByProperty($userId, $galleryName);
+        $gallery_content = $this->mediaRepository->findGalleryMedia($userId, $galleryName);
 
         return $this->json([
             'status' => 'success',

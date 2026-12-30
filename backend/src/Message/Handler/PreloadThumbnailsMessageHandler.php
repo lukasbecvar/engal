@@ -36,6 +36,6 @@ class PreloadThumbnailsMessageHandler
     public function __invoke(PreloadThumbnailsMessage $message)
     {
         // peload all thumbnails using the storage manager
-        $this->thumbnailManager->preloadAllThumbnails(null, $message->getOwnerId(), $message->getGalleryName());
+        $this->thumbnailManager->preloadThumbnails($message->getOwnerId(), $message->getGalleryName());
     }
 }

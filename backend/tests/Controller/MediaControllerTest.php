@@ -79,7 +79,7 @@ class MediaControllerTest extends CustomCase
         // check response
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_BAD_REQUEST);
         $this->assertSame(400, $responseData['code']);
-        $this->assertEquals('auth token & media_token parameter is required', $responseData['message']);
+        $this->assertEquals('media_token parameter is required', $responseData['message']);
     }
 
     /**
@@ -143,6 +143,85 @@ class MediaControllerTest extends CustomCase
 
         // check response
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * Test get part of media content
+     *
+     * @return void
+     */
+    public function testGetMediaContentRange(): void
+    {
+        $this->loginAndGetToken($this->client);
+
+        // get first bytes (png signature)
+        $this->client->request('GET', '/api/media/content', ['media_token' => $this->mediaToken], [], ['HTTP_RANGE' => 'bytes=0-7']);
+
+        // check response
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_PARTIAL_CONTENT);
+        $this->assertResponseHeaderSame('Content-Length', '8');
+        $this->assertStringStartsWith('bytes 0-7/', (string) $this->client->getResponse()->headers->get('Content-Range'));
+        $this->assertSame("\x89PNG\r\n\x1a\n", $this->client->getInternalResponse()->getContent());
+
+        // private content must not be stored by proxies
+        $this->assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('private'));
+
+        // range out of file
+        $this->client->request('GET', '/api/media/content', ['media_token' => $this->mediaToken], [], ['HTTP_RANGE' => 'bytes=999999-']);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_REQUESTED_RANGE_NOT_SATISFIABLE);
+    }
+
+    /**
+     * Test download of media with original file name
+     *
+     * @return void
+     */
+    public function testDownloadMediaContent(): void
+    {
+        $this->loginAndGetToken($this->client);
+        $this->client->request('GET', '/api/media/content', ['media_token' => $this->mediaToken, 'download' => '1']);
+
+        // check response
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $disposition = (string) $this->client->getResponse()->headers->get('Content-Disposition');
+        $this->assertStringStartsWith('attachment;', $disposition);
+        $this->assertStringEndsWith("filename*=utf-8''test.png", $disposition);
+    }
+
+    /**
+     * Test that media of another user is not accessible
+     *
+     * @return void
+     */
+    public function testGetMediaOfAnotherUser(): void
+    {
+        // create user without media
+        $username = 'other_' . bin2hex(random_bytes(4));
+        $this->client->request('POST', '/api/register', ['username' => $username, 'password' => 'other-password']);
+        $this->client->jsonRequest('POST', '/api/login', ['username' => $username, 'password' => 'other-password']);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+
+        foreach (['/api/media/content?media_token=', '/api/media/info?media_token=', '/api/media/presigned?media_token=', '/api/thumbnail?token='] as $path) {
+            $this->client->request('GET', $path . $this->mediaToken);
+            $this->assertResponseStatusCodeSame(JsonResponse::HTTP_NOT_FOUND);
+        }
+    }
+
+    /**
+     * Test get presigned url
+     *
+     * @return void
+     */
+    public function testGetPresignedUrl(): void
+    {
+        $this->loginAndGetToken($this->client);
+        $this->client->request('GET', '/api/media/presigned', ['media_token' => $this->mediaToken]);
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+
+        // check response
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $this->assertSame(300, $responseData['expires_in']);
+        $this->assertStringContainsString('X-Amz-Expires=300', $responseData['url']);
     }
 
     /**

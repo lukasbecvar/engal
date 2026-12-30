@@ -17,7 +17,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpFoundation\Response as ContentResponse;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 
@@ -77,7 +76,8 @@ class ThumbnailController extends AbstractController
         }
 
         // check if media exist
-        if (!$this->storageManager->isMediaExist($userId, $token)) {
+        $media = $this->storageManager->getMedia($userId, $token);
+        if ($media === null) {
             return $this->json([
                'status' => 'error',
                'code' => JsonResponse::HTTP_NOT_FOUND,
@@ -85,22 +85,13 @@ class ThumbnailController extends AbstractController
             ], JsonResponse::HTTP_NOT_FOUND);
         }
 
-        // get content
-        $content = $this->thumbnailManager->getMediaThumbnail($userId, $token);
+        // create response, content of token never changes
+        $response = new ContentResponse(null, ContentResponse::HTTP_OK, ['Content-Type' => 'image/jpeg']);
+        $response->setCache(['private' => true, 'max_age' => 604800, 'etag' => $token]);
 
-        // create a streamed response with image thumbnail content
-        $origin = $request->headers->get('Origin');
-
-        $response = new StreamedResponse(function () use ($content) {
-            echo $content;
-        }, ContentResponse::HTTP_OK, [
-            'Content-Type' => 'image/jpg',
-            'Cache-Control' => 'public, max-age=604800',
-        ]);
-
-        if (!empty($origin) && str_starts_with($origin, 'http://localhost')) {
-            $response->headers->set('Access-Control-Allow-Origin', $origin);
-            $response->headers->set('Access-Control-Allow-Credentials', 'true');
+        // send content only if browser does not have it
+        if (!$response->isNotModified($request)) {
+            $response->setContent($this->thumbnailManager->getMediaThumbnail($media));
         }
 
         return $response;

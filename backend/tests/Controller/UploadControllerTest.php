@@ -229,6 +229,26 @@ class UploadControllerTest extends CustomCase
     }
 
     /**
+     * Test upload of file with the longest possible name
+     *
+     * @return void
+     */
+    public function testFileUploadLongName(): void
+    {
+        $this->simulateUserAuthentication($this->client);
+
+        // upload file
+        $this->client->request(
+            'POST',
+            '/api/upload',
+            ['gallery_name' => 'test-gallery'],
+            ['files' => [$this->createFakeUploadedFile(str_repeat('ř', 125) . '.jpg', 'image/jpeg')]]
+        );
+
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+    }
+
+    /**
      * Test file upload without authentication
      *
      * @return void

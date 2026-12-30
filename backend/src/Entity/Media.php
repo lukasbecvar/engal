@@ -14,8 +14,7 @@ use App\Repository\MediaRepository;
  */
 #[ORM\Table(name: 'media')]
 #[ORM\Index(name: 'media_token_idx', columns: ['token'])]
-#[ORM\Index(name: 'media_owner_id_idx', columns: ['owner_id'])]
-#[ORM\Index(name: 'media_gallery_name_idx', columns: ['gallery_name'])]
+#[ORM\Index(name: 'media_owner_gallery_idx', columns: ['owner_id', 'gallery_name'])]
 #[ORM\Entity(repositoryClass: MediaRepository::class)]
 class Media
 {
@@ -24,7 +23,7 @@ class Media
     #[ORM\GeneratedValue]
     private ?int $id = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 1024)]
     private ?string $name = null;
 
     #[ORM\Column(length: 255)]

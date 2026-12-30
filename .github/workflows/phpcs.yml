@@ -13,7 +13,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
 
     # setup PHP
     - name: Set up PHP
@@ -23,7 +23,7 @@ jobs:
 
     # install composer dependencies
     - name: Install dependencies
-      run: composer install --no-interaction --no-progress --no-suggest
+      run: composer install --no-interaction --no-progress
       working-directory: ./backend
 
     # test PSR-12 coding standard

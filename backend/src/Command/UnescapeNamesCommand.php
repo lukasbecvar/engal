@@ -22,7 +22,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  * @package App\Command
  */
-#[AsCommand(name: 'app:names:unescape', description: 'Repair names stored with html entities by versions older than 4.6')]
+#[AsCommand(name: 'app:names:unescape', description: 'Repair names stored with html entities by older versions')]
 class UnescapeNamesCommand extends Command
 {
     private UserManager $userManager;

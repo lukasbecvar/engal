@@ -196,6 +196,39 @@ class UploadControllerTest extends CustomCase
     }
 
     /**
+     * Test upload to gallery with special characters and file with uppercase extension
+     *
+     * @return void
+     */
+    public function testFileUploadSpecialCharacters(): void
+    {
+        $this->ensureTestUser();
+        $this->loginAndGetToken($this->client);
+        $galleryName = "Šumava & <Tom's>";
+
+        // upload file
+        $this->client->request(
+            'POST',
+            '/api/upload',
+            ['gallery_name' => $galleryName],
+            ['files' => [$this->createFakeUploadedFile('IMG_0001.JPG', 'image/jpeg')]]
+        );
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+
+        // open gallery by the same name
+        $this->client->request('GET', '/api/gallery/data', ['gallery_name' => $galleryName]);
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $this->assertSame('IMG_0001', $responseData['gallery_data'][0]['name']);
+
+        // gallery list must contain original name
+        $this->client->request('GET', '/api/gallery/list');
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertContains($galleryName, array_column($responseData['gallery_list'], 'name'));
+    }
+
+    /**
      * Test file upload without authentication
      *
      * @return void

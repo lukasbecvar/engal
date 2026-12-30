@@ -130,7 +130,7 @@ class UploadController extends AbstractController
         }
 
         // check gallery name lenth
-        if (strlen($galleryName) > intval($_ENV['MAX_GALLERY_NAME_LENGTH'])) {
+        if (mb_strlen($galleryName) > intval($_ENV['MAX_GALLERY_NAME_LENGTH'])) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
@@ -170,9 +170,9 @@ class UploadController extends AbstractController
         }
 
         // file extensions check
-        $allowedFileExtensions = json_decode($_ENV['ALLOWED_FILE_EXTENSIONS'], true);
+        $allowedFileExtensions = array_map('strtolower', json_decode($_ENV['ALLOWED_FILE_EXTENSIONS'], true));
         foreach ($uploadedFiles as $file) {
-            $fileExtension = $file->getClientOriginalExtension();
+            $fileExtension = strtolower($file->getClientOriginalExtension());
             if (!in_array($fileExtension, $allowedFileExtensions)) {
                 return $this->json([
                     'status' => 'error',

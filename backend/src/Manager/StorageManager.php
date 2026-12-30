@@ -132,7 +132,7 @@ class StorageManager
     public function storeMediaFile(string $token, object $file, int $userId, string $fileType = 'videos'): void
     {
         // get uploaded file extension
-        $fileExtension = $file->getClientOriginalExtension();
+        $fileExtension = strtolower($file->getClientOriginalExtension());
 
         try {
             // check file type

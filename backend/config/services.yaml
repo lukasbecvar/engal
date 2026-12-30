@@ -29,11 +29,6 @@ services:
         tags:
             - { name: 'kernel.event_subscriber' }
 
-    # escape request data
-    App\Middleware\EscapeRequestDataMiddleware:
-        tags:
-            - { name: 'kernel.event_listener', event: 'kernel.request', priority: 1 }
-
     # maintenance mode checker
     App\Middleware\MaintenanceMiddleware:
         tags:

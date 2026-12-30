@@ -182,4 +182,27 @@ class RegisterTest extends WebTestCase
         $this->assertSame('success', $responseData['status']);
         $this->assertSame('Registration success', $responseData['message']);
     }
+
+    /**
+     * Test login of user registered with special characters in credentials
+     *
+     * @return void
+     */
+    public function testLoginAfterRegisterWithSpecialCharacters(): void
+    {
+        $username = 'o\'neil&' . ByteString::fromRandom(8)->toString();
+        $password = 'a&b<c>"d\'' . ByteString::fromRandom(8)->toString();
+
+        $this->client->request('POST', '/api/register', [
+            'username' => $username,
+            'password' => $password
+        ]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+
+        $this->client->jsonRequest('POST', '/api/login', [
+            'username' => $username,
+            'password' => $password
+        ]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+    }
 }

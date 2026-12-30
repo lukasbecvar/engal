@@ -12,18 +12,6 @@ namespace App\Util;
 class SecurityUtil
 {
     /**
-     * Escapes a string to prevent XSS attacks
-     *
-     * @param string $string The string to escape
-     *
-     * @return string|null The escaped string
-     */
-    public function escapeString(string $string): ?string
-    {
-        return htmlspecialchars($string, ENT_QUOTES | ENT_HTML5);
-    }
-
-    /**
      * Encrypt arbitrary string (deterministic) for storage
      *
      * @param string $data The data to encrypt
@@ -84,38 +72,6 @@ class SecurityUtil
         $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
 
         return $plain === false ? $data : $plain;
-    }
-
-    /**
-     * Legacy aliases kept for backward compatibility
-     *
-     * @param mixed $data The data to encrypt
-     *
-     * @return mixed The encrypted data
-     */
-    public function encryptAES(mixed $data): mixed
-    {
-        if (!is_string($data)) {
-            return $data;
-        }
-
-        return $this->encryptName($data);
-    }
-
-    /**
-     * Legacy aliases kept for backward compatibility
-     *
-     * @param mixed $data The data to decrypt
-     *
-     * @return mixed The decrypted data
-     */
-    public function decryptAES(mixed $data): mixed
-    {
-        if (!is_string($data)) {
-            return $data;
-        }
-
-        return $this->decryptName($data);
     }
 
     /**

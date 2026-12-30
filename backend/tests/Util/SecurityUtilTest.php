@@ -23,19 +23,27 @@ class SecurityUtilTest extends TestCase
     }
 
     /**
-     * Test method escapeString()
-     *
-     * Tests whether the escapeString() method correctly escapes special characters
-     * in a string to prevent HTML injection
+     * Test encryption and decryption of stored names
      *
      * @return void
      */
-    public function testEscapeString(): void
+    public function testEncryptName(): void
     {
-        // escape XSS
-        $actual = $this->securityUtil->escapeString('<script>alert("Hello!");</script>');
+        $encrypted = $this->securityUtil->encryptName('Šumava & Alps');
 
-        // assert return
-        $this->assertEquals('&lt;script&gt;alert(&quot;Hello!&quot;);&lt;/script&gt;', $actual);
+        // same name must have same result, it is used for searching
+        $this->assertNotSame('Šumava & Alps', $encrypted);
+        $this->assertSame($encrypted, $this->securityUtil->encryptName('Šumava & Alps'));
+        $this->assertSame('Šumava & Alps', $this->securityUtil->decryptName($encrypted));
+    }
+
+    /**
+     * Test that names stored before encryption was enabled stay readable
+     *
+     * @return void
+     */
+    public function testDecryptNonEncryptedName(): void
+    {
+        $this->assertSame('old gallery', $this->securityUtil->decryptName('old gallery'));
     }
 }

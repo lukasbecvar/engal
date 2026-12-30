@@ -8,7 +8,9 @@ use App\Manager\UserManager;
 use App\Util\VisitorInfoUtil;
 use OpenApi\Attributes\Schema;
 use OpenApi\Attributes\Response;
-use OpenApi\Attributes\Parameter;
+use OpenApi\Attributes\Property;
+use OpenApi\Attributes\MediaType;
+use OpenApi\Attributes\RequestBody;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -46,8 +48,17 @@ class RegisterController extends AbstractController
     #[Response(response: 400, description: 'Invalid request data message')]
     #[Response(response: 403, description: 'New register is disabled by server admin')]
     #[Response(response: 409, description: 'Username is already exist error')]
-    #[Parameter(name: 'username', in: 'query', schema: new Schema(type: 'string'), description: 'New username', required: true)]
-    #[Parameter(name: 'password', in: 'query', schema: new Schema(type: 'string'), description: 'New password', required: true)]
+    #[RequestBody(
+        content: [
+            new MediaType(
+                mediaType: "multipart/form-data",
+                schema: new Schema(properties: [
+                    new Property(property: "username", type: "string", description: "New username"),
+                    new Property(property: "password", type: "string", description: "New password")
+                ])
+            )
+        ]
+    )]
     #[Route('/api/register', methods:['POST'], name: 'api_security_register')]
     public function register(Request $request): JsonResponse
     {
@@ -84,14 +95,14 @@ class RegisterController extends AbstractController
         }
 
         // check username length
-        if (strlen($username) < $_ENV['MIN_USERNAME_LENGTH']) {
+        if (mb_strlen($username) < $_ENV['MIN_USERNAME_LENGTH']) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
                 'message' => 'username must be at least ' . $_ENV['MIN_USERNAME_LENGTH'] . ' characters long'
             ], JsonResponse::HTTP_BAD_REQUEST);
         }
-        if (strlen($username) > $_ENV['MAX_USERNAME_LENGTH']) {
+        if (mb_strlen($username) > $_ENV['MAX_USERNAME_LENGTH']) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
@@ -100,14 +111,14 @@ class RegisterController extends AbstractController
         }
 
         // check password length
-        if (strlen($password) < $_ENV['MIN_PASSWORD_LENGTH']) {
+        if (mb_strlen($password) < $_ENV['MIN_PASSWORD_LENGTH']) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,
                 'message' => 'password must be at least ' . $_ENV['MIN_PASSWORD_LENGTH'] . ' characters long'
             ], JsonResponse::HTTP_BAD_REQUEST);
         }
-        if (strlen($password) > $_ENV['MAX_PASSWORD_LENGTH']) {
+        if (mb_strlen($password) > $_ENV['MAX_PASSWORD_LENGTH']) {
             return $this->json([
                 'status' => 'error',
                 'code' => JsonResponse::HTTP_BAD_REQUEST,

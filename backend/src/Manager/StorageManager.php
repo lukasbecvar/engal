@@ -167,6 +167,28 @@ class StorageManager
     }
 
     /**
+     * Rename media of a specific user
+     *
+     * @param int $userId The media owner id
+     * @param string $token The media token
+     * @param string $newName The new media name
+     *
+     * @return bool True if media is renamed, false if user does not have media with this token
+     */
+    public function renameMedia(int $userId, string $token, string $newName): bool
+    {
+        $media = $this->getMedia($userId, $token);
+        if ($media === null) {
+            return false;
+        }
+
+        $media->setName($this->securityUtil->encryptName($newName));
+        $media->setLastEditTime(date('d.m.Y H:i:s'));
+        $this->entityManager->flush();
+        return true;
+    }
+
+    /**
      * Delete media of a specific user (database data and files)
      *
      * @param int $userId The media owner id

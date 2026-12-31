@@ -327,6 +327,51 @@ class MediaControllerTest extends CustomCase
     }
 
     /**
+     * Test rename media
+     *
+     * @return void
+     */
+    public function testRenameMedia(): void
+    {
+        $this->loginAndGetToken($this->client);
+
+        // check errors
+        $cases = [
+            [$this->mediaToken, ' ', JsonResponse::HTTP_BAD_REQUEST],
+            [$this->mediaToken, str_repeat('a', 101), JsonResponse::HTTP_BAD_REQUEST],
+            ['unknown', 'new name', JsonResponse::HTTP_NOT_FOUND]
+        ];
+        foreach ($cases as [$token, $newName, $code]) {
+            $this->client->request('POST', '/api/media/rename', ['media_token' => $token, 'new_name' => $newName]);
+            $this->assertResponseStatusCodeSame($code);
+        }
+
+        // rename media (the longest name with 4 byte characters)
+        $newName = str_repeat('😀', 100);
+        $this->client->request('POST', '/api/media/rename', ['media_token' => $this->mediaToken, 'new_name' => " $newName "]);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $this->client->request('GET', '/api/media/info', ['media_token' => $this->mediaToken]);
+        $this->assertStringContainsString($newName, json_encode(
+            json_decode($this->client->getResponse()->getContent(), true),
+            JSON_UNESCAPED_UNICODE
+        ));
+    }
+
+    /**
+     * Test that media of another user can not be renamed
+     *
+     * @return void
+     */
+    public function testRenameMediaOfAnotherUser(): void
+    {
+        $username = 'other_' . bin2hex(random_bytes(4));
+        $this->client->request('POST', '/api/register', ['username' => $username, 'password' => 'other-password']);
+        $this->client->jsonRequest('POST', '/api/login', ['username' => $username, 'password' => 'other-password']);
+        $this->client->request('POST', '/api/media/rename', ['media_token' => $this->mediaToken, 'new_name' => 'stolen']);
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_NOT_FOUND);
+    }
+
+    /**
      * Test that media of another user can not be deleted
      *
      * @return void

@@ -30,6 +30,9 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
  */
 class MediaController extends AbstractController
 {
+    // encrypted name must fit in the database column
+    private const MAX_NAME_LENGTH = 100;
+
     private UserManager $userManager;
     private SecurityUtil $securityUtil;
     private StorageManager $storageManager;
@@ -248,6 +251,57 @@ class MediaController extends AbstractController
             'code' => JsonResponse::HTTP_OK,
             'expires_in' => $this->storageManager->getPresignedTtl(),
             'url' => $this->storageManager->generatePresignedUrl($media)
+        ], JsonResponse::HTTP_OK);
+    }
+
+    /**
+     * Rename media of the logged-in user
+     *
+     * @param Request $request The current request object
+     * @param Security $security The security service
+     *
+     * @return JsonResponse The JSON response with success or error message
+     */
+    #[Tag(name: "Resources")]
+    #[Response(response: 200, description: 'The media renamed message')]
+    #[Response(response: 400, description: 'Invalid new_name parameter error')]
+    #[Response(response: 404, description: 'The media not found error')]
+    #[RequestBody(content: [new MediaType(mediaType: 'multipart/form-data', schema: new Schema(properties: [
+        new Property(property: 'media_token', type: 'string', description: 'Media token'),
+        new Property(property: 'new_name', type: 'string', description: 'New media name')
+    ]))])]
+    #[Route('/api/media/rename', methods: ['POST'], name: 'api_media_rename')]
+    public function renameMedia(Request $request, Security $security): JsonResponse
+    {
+        // get logged user ID
+        $userId = $this->userManager->getUserData($security)->getId();
+
+        // get data from request
+        $token = $request->request->getString('media_token');
+        $newName = trim($request->request->getString('new_name'));
+
+        // check new name length
+        if ($newName === '' || mb_strlen($newName) > self::MAX_NAME_LENGTH) {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_BAD_REQUEST,
+                'message' => 'media name must have 1 - ' . self::MAX_NAME_LENGTH . ' characters'
+            ], JsonResponse::HTTP_BAD_REQUEST);
+        }
+
+        // rename media
+        if (!$this->storageManager->renameMedia($userId, $token, $newName)) {
+            return $this->json([
+                'status' => 'error',
+                'code' => JsonResponse::HTTP_NOT_FOUND,
+                'message' => 'media not found'
+            ], JsonResponse::HTTP_NOT_FOUND);
+        }
+
+        return $this->json([
+            'status' => 'success',
+            'code' => JsonResponse::HTTP_OK,
+            'message' => 'media renamed successfully'
         ], JsonResponse::HTTP_OK);
     }
 

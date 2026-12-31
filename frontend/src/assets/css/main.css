@@ -582,7 +582,7 @@ a:hover { text-decoration: underline; }
 .rename-error { flex-basis: 100%; }
 .action-error { margin-bottom: 10px; }
 
-.confirm-dialog {
+.dialog {
     width: min(420px, calc(100vw - 32px));
     margin: auto;
     padding: 22px;
@@ -592,15 +592,19 @@ a:hover { text-decoration: underline; }
     color: var(--text);
 }
 
-.confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
-.confirm-dialog h2 { font-size: 18px; }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dialog h2 { font-size: 18px; }
 
-.confirm-dialog p {
+.dialog p {
     margin: 8px 0 20px;
     color: var(--muted);
 }
 
-.confirm-buttons {
+.dialog .rename-form { margin-top: 14px; }
+.dialog .rename-form input { flex-basis: 100%; }
+.dialog .rename-form .button.primary { margin-left: auto; }
+
+.dialog-buttons {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
@@ -858,6 +862,41 @@ a:hover { text-decoration: underline; }
     color: var(--muted);
     white-space: nowrap;
 }
+
+/* --- Context menu -------------------------------------------------------- */
+.context-menu {
+    position: fixed;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.context-menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 5px;
+    background: none;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.context-menu button:hover,
+.context-menu button:focus {
+    outline: none;
+    background: var(--accent-soft);
+}
+
+.context-menu button.danger-text { color: var(--danger); }
 
 /* --- Upload -------------------------------------------------------------- */
 .upload-page {

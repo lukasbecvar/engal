@@ -1,5 +1,5 @@
 // engal utils
-import { DEV_MODE } from "../config"
+import { DELETE_BATCH_SIZE, DEV_MODE } from "../config"
 
 /**
  * Get url of the configured API
@@ -118,5 +118,19 @@ export async function getApiStatus(url) {
             message: 'Unknown error',
             backend_version: null
         }
+    }
+}
+
+/**
+ * Delete media (api accepts limited count of media in one request)
+ *
+ * @param {string[]} tokens - The media tokens
+ * @param {Function} [onDeleted] - The function called with tokens of every deleted part
+ */
+export async function deleteMedia(tokens, onDeleted) {
+    for (let i = 0; i < tokens.length; i += DELETE_BATCH_SIZE) {
+        const batch = tokens.slice(i, i + DELETE_BATCH_SIZE)
+        await apiPost('/api/media/delete', { tokens: batch })
+        onDeleted?.(batch)
     }
 }

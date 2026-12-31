@@ -26,7 +26,7 @@ export default function LayoutComponent() {
     // data states
     const [userStatus, setUserStatus] = useState(null)
     const [galleries, setGalleries] = useState([])
-    const [uploadCount, setUploadCount] = useState(0)
+    const [mediaVersion, setMediaVersion] = useState(0)
 
     // status states
     const [error, setError] = useState(null)
@@ -56,10 +56,10 @@ export default function LayoutComponent() {
         reloadGalleries()
     }, [reloadGalleries])
 
-    // refresh galleries and opened gallery after upload
-    const handleUploaded = useCallback(() => {
+    // refresh galleries and opened gallery after change made outside of it
+    const handleMediaChanged = useCallback(() => {
         reloadGalleries()
-        setUploadCount((count) => count + 1)
+        setMediaVersion((version) => version + 1)
     }, [reloadGalleries])
 
     // show loading
@@ -86,16 +86,17 @@ export default function LayoutComponent() {
                 user={userStatus.user_status}
                 open={menuOpen}
                 onClose={() => setMenuOpen(false)}
+                onChanged={handleMediaChanged}
             />
             <main className="content">
-                <Outlet context={{ galleries, reloadGalleries, uploadCount }}/>
+                <Outlet context={{ galleries, reloadGalleries, mediaVersion }}/>
             </main>
             <footer className="status-bar">
                 <span>
                     {formatMediaCounts(userStatus.stats.images_count, userStatus.stats.videos_count)}
                     &nbsp; · &nbsp;{formatCount(galleries.length, 'gallery', 'galleries')}
                 </span>
-                <UploadStatusComponent onUploaded={handleUploaded}/>
+                <UploadStatusComponent onUploaded={handleMediaChanged}/>
                 <span>Engal {APP_VERSION}</span>
             </footer>
         </div>

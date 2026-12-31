@@ -1,5 +1,5 @@
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 // light gallery styles
 // Use bundle css without sourcemap references (avoids lightgallery SCSS warnings)
@@ -13,22 +13,24 @@ import lgThumbnail from 'lightgallery/plugins/thumbnail'
 import lgFullscreen from 'lightgallery/plugins/fullscreen'
 
 // engal config
-import { DELETE_BATCH_SIZE, DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
+import { DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
 
 // engal utils
-import { apiPost, apiRequest } from '../util/ApiUtils'
+import { apiPost, apiRequest, deleteMedia } from '../util/ApiUtils'
 import { compareNames, matchesSearch, useViewSettings } from '../util/ViewUtils'
 import { formatCount, formatMediaCounts, getContentUrl, getGalleryPath, getThumbnailUrl, getVideoPath, isImage, parseApiTime } from '../util/MediaUtils'
 
 // engal components
 import IconComponent from './sub-component/IconComponent'
 import EmptyComponent from './sub-component/EmptyComponent'
+import DialogComponent from './sub-component/DialogComponent'
 import RenameComponent from './sub-component/RenameComponent'
 import ConfirmComponent from './sub-component/ConfirmComponent'
 import LoadingComponent from './sub-component/LoadingComponent'
 import ToolbarComponent from './sub-component/ToolbarComponent'
 import ErrorMessageComponent from './error/ErrorMessageComponent'
 import ThumbnailComponent from './sub-component/ThumbnailComponent'
+import ContextMenuComponent, { getMenuPosition } from './sub-component/ContextMenuComponent'
 
 // supported media orders
 const SORT_MODES = { default: 'Photos first', newest: 'Newest first', oldest: 'Oldest first', name: 'Name' }
@@ -42,7 +44,7 @@ const VIEWER_PLUGINS = [lgZoom, lgThumbnail, lgFullscreen, lgAutoplay]
 export default function GalleryBrowserComponent() {
     const [searchParams] = useSearchParams()
     const galleryName = searchParams.get('name')
-    const { reloadGalleries, uploadCount } = useOutletContext()
+    const { reloadGalleries, mediaVersion } = useOutletContext()
     const navigate = useNavigate()
 
     // references
@@ -63,8 +65,13 @@ export default function GalleryBrowserComponent() {
     const [selected, setSelected] = useState(null)
     const [renaming, setRenaming] = useState(false)
     const [deleting, setDeleting] = useState(false)
-    const [confirmDelete, setConfirmDelete] = useState(false)
+    const [deletingTokens, setDeletingTokens] = useState(null)
+    const [renamingMedia, setRenamingMedia] = useState(null)
     const [actionError, setActionError] = useState(null)
+
+    // context menu: { item, position }
+    const [menu, setMenu] = useState(null)
+    const closeMenu = useCallback(() => setMenu(null), [])
 
     // get url of media list
     const mediaPath = galleryName === null ? '/api/gallery/all' : '/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName)
@@ -78,6 +85,8 @@ export default function GalleryBrowserComponent() {
             setSearch('')
             setSelected(null)
             setRenaming(false)
+            setRenamingMedia(null)
+            setDeletingTokens(null)
             setActionError(null)
             setVisibleCount(ELEMENTS_PER_PAGE)
             try {
@@ -105,14 +114,14 @@ export default function GalleryBrowserComponent() {
     }, [mediaPath])
 
     // add new media after upload finished in background
-    const loadedUploadRef = useRef(uploadCount)
+    const loadedVersionRef = useRef(mediaVersion)
     useEffect(() => {
-        if (loadedUploadRef.current === uploadCount) {
+        if (loadedVersionRef.current === mediaVersion) {
             return
         }
-        loadedUploadRef.current = uploadCount
+        loadedVersionRef.current = mediaVersion
         apiRequest(mediaPath).then((data) => setMedia(data.gallery_data)).catch(() => {})
-    }, [uploadCount, mediaPath])
+    }, [mediaVersion, mediaPath])
 
     // get media matching search in selected order
     const visibleMedia = useMemo(() => {
@@ -181,25 +190,45 @@ export default function GalleryBrowserComponent() {
         setSelected(tokens)
     }
 
-    // delete selected media
-    const deleteSelected = async () => {
-        const tokens = [...selected]
+    // open context menu of media
+    const openMenu = (event, item) => {
+        event.preventDefault()
+        setMenu({ item, position: getMenuPosition(event) })
+        if (selected && !selected.has(item.token)) {
+            toggleSelected(item)
+        }
+    }
+
+    // download original file
+    const downloadMedia = (item) => {
+        const link = document.createElement('a')
+        link.href = getContentUrl(item.token) + '&download=1'
+        link.download = item.name
+        link.click()
+    }
+
+    // rename photo or video
+    const renameMedia = async (newName) => {
+        const { token } = renamingMedia
+        await apiPost('/api/media/rename', { media_token: token, new_name: newName })
+        setMedia((media) => media.map((item) => item.token === token ? { ...item, name: newName } : item))
+        setRenamingMedia(null)
+    }
+
+    // delete media confirmed by user
+    const deleteConfirmed = async () => {
         const deleted = new Set()
         setDeleting(true)
         setActionError(null)
         try {
-            while (deleted.size < tokens.length) {
-                const batch = tokens.slice(deleted.size, deleted.size + DELETE_BATCH_SIZE)
-                await apiPost('/api/media/delete', { tokens: batch })
-                batch.forEach((token) => deleted.add(token))
-            }
+            await deleteMedia(deletingTokens, (tokens) => tokens.forEach((token) => deleted.add(token)))
             setSelected(null)
         } catch (error) {
-            setSelected(new Set(tokens.filter((token) => !deleted.has(token))))
-            setActionError('Unable to delete selected media: ' + error.message)
+            setSelected(new Set(deletingTokens.filter((token) => !deleted.has(token))))
+            setActionError('Unable to delete media: ' + error.message)
         }
         setDeleting(false)
-        setConfirmDelete(false)
+        setDeletingTokens(null)
         reloadGalleries()
 
         // empty gallery does not exist
@@ -210,8 +239,9 @@ export default function GalleryBrowserComponent() {
         }
     }
 
-    // open gallery with new name
-    const handleRenamed = (newName) => {
+    // rename opened gallery
+    const renameGallery = async (newName) => {
+        await apiPost('/api/gallery/rename', { gallery_name: galleryName, new_name: newName })
         reloadGalleries()
         navigate(getGalleryPath(newName), { replace: true })
     }
@@ -256,7 +286,7 @@ export default function GalleryBrowserComponent() {
         <div className="page">
             <div className="page-header">
                 {renaming ? (
-                    <RenameComponent galleryName={galleryName} onRenamed={handleRenamed} onCancel={() => setRenaming(false)}/>
+                    <RenameComponent name={galleryName} label="Gallery name" onSave={renameGallery} onCancel={() => setRenaming(false)}/>
                 ) : selected ? (
                     <>
                         <h1>{formatCount(selected.size, 'item', 'items')} selected</h1>
@@ -264,7 +294,7 @@ export default function GalleryBrowserComponent() {
                             <IconComponent name="check-circle" size={18}/>
                             <span>Select all</span>
                         </button>
-                        <button type="button" className="button danger-text" disabled={selected.size === 0} onClick={() => setConfirmDelete(true)}>
+                        <button type="button" className="button danger-text" disabled={selected.size === 0} onClick={() => setDeletingTokens([...selected])}>
                             <IconComponent name="trash" size={18}/>
                             <span>Delete</span>
                         </button>
@@ -332,15 +362,27 @@ export default function GalleryBrowserComponent() {
                             className={`${itemClass} ${selected.has(item.token) ? 'selected' : ''}`}
                             aria-pressed={selected.has(item.token)}
                             onClick={() => toggleSelected(item)}
+                            onContextMenu={(event) => openMenu(event, item)}
                         >
                             {renderMedia(item)}
                         </button>
                     ) : isImage(item) ? (
-                        <button type="button" key={item.token} className={itemClass} onClick={() => openViewer(item)}>
+                        <button
+                            type="button"
+                            key={item.token}
+                            className={itemClass}
+                            onClick={() => openViewer(item)}
+                            onContextMenu={(event) => openMenu(event, item)}
+                        >
                             {renderMedia(item)}
                         </button>
                     ) : (
-                        <Link key={item.token} className={itemClass} to={getVideoPath(item.galleryName, item.token)}>
+                        <Link
+                            key={item.token}
+                            className={itemClass}
+                            to={getVideoPath(item.galleryName, item.token)}
+                            onContextMenu={(event) => openMenu(event, item)}
+                        >
                             {renderMedia(item)}
                         </Link>
                     )
@@ -348,15 +390,45 @@ export default function GalleryBrowserComponent() {
             </div>
             {visibleCount < visibleMedia.length && <div ref={loadMoreRef} className="load-more"/>}
 
+            {/* context menu */}
+            {menu !== null &&
+                <ContextMenuComponent position={menu.position} onClose={closeMenu} items={selected ? [
+                    { icon: 'check-circle', label: 'Select all', onClick: () => setSelected(new Set(visibleMedia.map((item) => item.token))) },
+                    { icon: 'close', label: 'Cancel selection', onClick: () => setSelected(null) },
+                    { icon: 'trash', label: `Delete ${formatCount(selected.size, 'item', 'items')}`, danger: true, onClick: () => setDeletingTokens([...selected]) }
+                ] : [
+                    {
+                        icon: isImage(menu.item) ? 'maximize' : 'play',
+                        label: isImage(menu.item) ? 'Open' : 'Play',
+                        onClick: () => isImage(menu.item) ? openViewer(menu.item) : navigate(getVideoPath(menu.item.galleryName, menu.item.token))
+                    },
+                    galleryName === null && { icon: 'folder', label: 'Go to gallery', onClick: () => navigate(getGalleryPath(menu.item.galleryName)) },
+                    { icon: 'download', label: 'Download', onClick: () => downloadMedia(menu.item) },
+                    { icon: 'edit', label: 'Rename', onClick: () => setRenamingMedia(menu.item) },
+                    { icon: 'check-circle', label: 'Select', onClick: () => setSelected(new Set([menu.item.token])) },
+                    { icon: 'trash', label: 'Delete', danger: true, onClick: () => setDeletingTokens([menu.item.token]) }
+                ]}/>
+            }
+
+            {/* rename of photo or video */}
+            {renamingMedia !== null &&
+                <DialogComponent title={isImage(renamingMedia) ? 'Rename photo' : 'Rename video'} onCancel={() => setRenamingMedia(null)}>
+                    <RenameComponent name={renamingMedia.name} label="Name" onSave={renameMedia} onCancel={() => setRenamingMedia(null)}/>
+                </DialogComponent>
+            }
+
             {/* delete confirmation */}
-            {confirmDelete &&
+            {deletingTokens !== null &&
                 <ConfirmComponent
-                    title={`Delete ${formatCount(selected.size, 'item', 'items')}?`}
-                    message="Selected photos and videos will be permanently deleted from the storage."
+                    title={deletingTokens.length === 1 ?
+                        `Delete “${media.find((item) => item.token === deletingTokens[0])?.name}”?` :
+                        `Delete ${deletingTokens.length} items?`
+                    }
+                    message="Photos and videos will be permanently deleted from the storage."
                     confirmLabel="Delete"
                     busy={deleting}
-                    onConfirm={deleteSelected}
-                    onCancel={() => setConfirmDelete(false)}
+                    onConfirm={deleteConfirmed}
+                    onCancel={() => setDeletingTokens(null)}
                 />
             }
 

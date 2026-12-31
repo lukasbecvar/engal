@@ -8,4 +8,4 @@ export const ELEMENTS_PER_PAGE = 60
 export const DELETE_BATCH_SIZE = 25
 
 // current app version
-export const APP_VERSION = '4.5'
+export const APP_VERSION = '4.7'

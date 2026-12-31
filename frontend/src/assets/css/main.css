@@ -745,15 +745,7 @@ a:hover { text-decoration: underline; }
 .row.selected { background: var(--accent-soft); }
 
 .tile:hover .tile-label,
-.tile:focus-visible .tile-label,
-.gallery-tile .tile-label { opacity: 1; }
-
-.gallery-tile .media-name {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.gallery-tile .media-info { color: rgba(255, 255, 255, 0.8); }
+.tile:focus-visible .tile-label { opacity: 1; }
 
 .play-badge {
     position: absolute;
@@ -1060,7 +1052,28 @@ a:hover { text-decoration: underline; }
 
 .lg-container { font-family: inherit; }
 
-.lg-outer .lg-thumb-outer { background: #13161c; }
+/* thumbnails float over the photo */
+.lg-outer .lg-thumb-outer {
+    padding-bottom: 12px;
+    background: transparent;
+}
+
+.lg-outer .lg-thumb {
+    margin-bottom: 0;
+    padding: 6px 0;
+    border-radius: 10px;
+    background: rgba(13, 15, 19, 0.6);
+    backdrop-filter: blur(10px);
+}
+
+/* hide thumbnails together with other controls */
+.lg-outer .lg-components { transition: transform 0.25s ease-out, opacity 0.25s ease-out; }
+
+.lg-outer.lg-hide-items.lg-components-open:not(.lg-zoomed) .lg-components {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+    pointer-events: none;
+}
 
 .lg-outer .lg-thumb-item {
     border: 2px solid transparent;
@@ -1073,9 +1086,12 @@ a:hover { text-decoration: underline; }
 .lg-next,
 .lg-prev { border-radius: var(--radius); }
 
-.lg-sub-html {
-    padding: 14px 40px;
+.lg-media-overlap .lg-sub-html {
+    padding: 14px 40px 10px;
+    background: none;
     font-size: 14px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    pointer-events: none;
 }
 
 /* --- Responsive ---------------------------------------------------------- */

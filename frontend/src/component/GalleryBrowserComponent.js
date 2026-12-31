@@ -203,6 +203,14 @@ export default function GalleryBrowserComponent() {
         navigate(getGalleryPath(newName), { replace: true })
     }
 
+    // start hiding of viewer controls (viewer stops it on every slide until the mouse is moved)
+    const hideViewerControls = () => {
+        const outer = viewerRef.current?.outer
+        if (outer && !outer.hasClass('lg-hide-items')) {
+            outer.trigger('mousemove.lg')
+        }
+    }
+
     // show loading component
     if (loading) {
         return <LoadingComponent/>
@@ -348,9 +356,13 @@ export default function GalleryBrowserComponent() {
                 onInit={(detail) => {
                     viewerRef.current = detail.instance
                 }}
+                onAfterSlide={hideViewerControls}
                 speed={150}
                 preload={2}
                 download={true}
+                allowMediaOverlap={true}
+                showBarsAfter={0}
+                hideBarsDelay={3000}
                 thumbWidth={72}
                 thumbHeight="56px"
                 thumbMargin={6}

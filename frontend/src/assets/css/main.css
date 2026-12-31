@@ -1,35 +1,41 @@
 /* --- Theme --------------------------------------------------------------- */
 :root {
-    --bg: #0d0f13;
-    --sidebar: #13161c;
-    --surface: #1a1e26;
-    --surface-strong: #232833;
-    --hover: rgba(255, 255, 255, 0.07);
-    --border: #2a303c;
-    --text: #e9ebf1;
-    --muted: #a9b0bf;
-    --accent: #8b5cf6;
-    --accent-hover: #7c4dee;
-    --accent-soft: rgba(139, 92, 246, 0.2);
-    --accent-text: #a78bfa;
-    --danger: #f87171;
-    --danger-soft: rgba(239, 68, 68, 0.14);
+    --bg: #050b11;
+    --sidebar: #0b121b;
+    --surface: #101b29;
+    --surface-strong: #182c44;
+    --hover: rgba(77, 214, 255, 0.08);
+    --border: #1c2c3f;
+    --text: #eef4ff;
+    --muted: #9fb5d1;
+    --accent: #4dd6ff;
+    --accent-strong: #58a6ff;
+    --accent-contrast: #031424;
+    --auth-opacity: 85%;
+    --accent-soft: rgba(77, 214, 255, 0.14);
+    --accent-text: #4dd6ff;
+    --danger: #ff6f6f;
+    --danger-soft: rgba(255, 111, 111, 0.16);
     --radius: 6px;
     --transition: 140ms ease;
     color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-    --bg: #f4f5f8;
+    --bg: #f1f5fa;
     --sidebar: #ffffff;
     --surface: #ffffff;
-    --surface-strong: #e6e9ef;
+    --surface-strong: #dfe8f2;
     --hover: rgba(0, 0, 0, 0.05);
-    --border: #e1e4ea;
-    --text: #161920;
-    --muted: #4e5768;
-    --accent-soft: rgba(139, 92, 246, 0.14);
-    --accent-text: #6d3fe0;
+    --border: #d6e0eb;
+    --text: #0b1826;
+    --muted: #48607a;
+    --accent: #0a78b8;
+    --accent-strong: #1f6fd0;
+    --accent-contrast: #ffffff;
+    --auth-opacity: 97%;
+    --accent-soft: rgba(10, 120, 184, 0.13);
+    --accent-text: #0969a3;
     --danger: #c62828;
     --danger-soft: rgba(239, 68, 68, 0.1);
     color-scheme: light;
@@ -113,11 +119,11 @@ a:hover { text-decoration: underline; }
 }
 
 .button.primary {
-    background: var(--accent);
-    color: #ffffff;
+    background: linear-gradient(120deg, var(--accent), var(--accent-strong));
+    color: var(--accent-contrast);
 }
 
-.button.primary:hover { background: var(--accent-hover); }
+.button.primary:hover { filter: brightness(1.1); }
 
 .button.danger {
     background: #dc2626;
@@ -299,6 +305,17 @@ a:hover { text-decoration: underline; }
 }
 
 /* --- Auth ---------------------------------------------------------------- */
+/* background image of pages without layout (login, register, api setup, api error) */
+.auth-container,
+#root > .error-container {
+    background: linear-gradient(rgba(5, 11, 17, 0.35), rgba(5, 11, 17, 0.6)), url('../img/background.jpg') center / cover no-repeat fixed #050b11;
+}
+
+/* image is dark in both themes */
+#root > .error-container,
+#root > .error-container .error-title,
+#root > .error-container .button.outline { color: #eef4ff; }
+
 .auth-container {
     display: flex;
     flex-direction: column;
@@ -317,8 +334,10 @@ a:hover { text-decoration: underline; }
     max-width: 380px;
     padding: 28px 24px 24px;
     border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) var(--auth-opacity), transparent);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 
 .auth-header {
@@ -348,7 +367,7 @@ a:hover { text-decoration: underline; }
     font-size: 12px;
 }
 
-.auth-footer a { color: var(--muted); }
+.auth-footer a { color: #9fb5d1; }
 
 /* --- Layout -------------------------------------------------------------- */
 .layout {
@@ -739,6 +758,7 @@ a:hover { text-decoration: underline; }
 .selected .select-badge {
     border-color: var(--accent);
     background: var(--accent);
+    color: var(--accent-contrast);
 }
 
 .tile.selected { box-shadow: 0 0 0 3px var(--accent); }
@@ -1048,7 +1068,7 @@ a:hover { text-decoration: underline; }
 .player-fullscreen { margin-left: auto; }
 
 /* --- Photo viewer (lightgallery) ----------------------------------------- */
-.lg-backdrop { background: #08090c; }
+.lg-backdrop { background: #03070c; }
 
 .lg-container { font-family: inherit; }
 
@@ -1062,7 +1082,7 @@ a:hover { text-decoration: underline; }
     margin-bottom: 0;
     padding: 6px 0;
     border-radius: 10px;
-    background: rgba(13, 15, 19, 0.6);
+    background: rgba(11, 18, 27, 0.65);
     backdrop-filter: blur(10px);
 }
 

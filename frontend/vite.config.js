@@ -1,18 +1,23 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { transformWithOxc } from 'vite'
+
+// components are in .js files, vite supports jsx only in .jsx files
+const jsxInJsPlugin = {
+    name: 'jsx-in-js',
+    enforce: 'pre',
+    transform: {
+        filter: { id: /\/(src|tests)\/.*\.js$/ },
+        handler: (code, id) => transformWithOxc(code, id, { lang: 'jsx', jsx: { runtime: 'automatic' } })
+    }
+}
 
 export default defineConfig({
-    plugins: [react({ include: /\.js$/ })],
+    plugins: [jsxInJsPlugin, react({ include: /\.js$/ })],
 
-    // components are in .js files
-    esbuild: {
-        loader: 'jsx',
-        include: /(src|tests)\/.*\.js$/,
-        exclude: [],
-        jsx: 'automatic'
-    },
+    // dependency scanner must know about jsx in .js files too
     optimizeDeps: {
-        esbuildOptions: { loader: { '.js': 'jsx' } }
+        rolldownOptions: { moduleTypes: { '.js': 'jsx' } }
     },
 
     // development server

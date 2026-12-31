@@ -23,7 +23,7 @@ jobs:
     steps:
       # checkout code
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # setup PHP environment
       - name: Setup PHP

@@ -72,7 +72,7 @@ services:
 
     # frontend container
     frontend:
-        image: node:22-slim
+        image: node:24-slim
         container_name: engal_frontend
         restart: unless-stopped
         user: "${HOST_UID:-1000}:${HOST_GID:-1000}"

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit 
-    xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.4/phpunit.xsd" 
+    xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/13.5/phpunit.xsd" 
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
     bootstrap="tests/bootstrap.php"
-    cacheResult="false"
+    recordTestRunHistory="false"
     colors="true" 
 >
     <php>

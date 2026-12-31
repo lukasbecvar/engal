@@ -7,6 +7,7 @@ use App\Entity\Media;
 use App\Repository\MediaRepository;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\JpegEncoder;
 
 /**
  * Class ThumbnailManager
@@ -110,13 +111,13 @@ class ThumbnailManager
         $manager = new ImageManager(new Driver(), decodeAnimation: false);
 
         try {
-            $image = $manager->read($file)->scaleDown(self::MAX_SIZE, self::MAX_SIZE);
+            $image = $manager->decodePath($file)->scaleDown(self::MAX_SIZE, self::MAX_SIZE);
         } catch (Throwable) {
             // file can not be decoded, use empty picture
-            $image = $manager->create(320, 180)->fill('#000000');
+            $image = $manager->createImage(320, 180)->fill('#000000');
         }
 
-        return $image->toJpeg(self::JPEG_QUALITY)->toString();
+        return $image->encode(new JpegEncoder(self::JPEG_QUALITY))->toString();
     }
 
     /**

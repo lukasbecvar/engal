@@ -13,6 +13,7 @@ import { formatCount, formatMediaCounts } from '../../util/MediaUtils'
 import SidebarComponent from './SidebarComponent'
 import TitleBarComponent from './TitleBarComponent'
 import LoadingComponent from '../sub-component/LoadingComponent'
+import UploadStatusComponent from '../upload/UploadStatusComponent'
 import ErrorMessageComponent from '../error/ErrorMessageComponent'
 
 /**
@@ -25,6 +26,7 @@ export default function LayoutComponent() {
     // data states
     const [userStatus, setUserStatus] = useState(null)
     const [galleries, setGalleries] = useState([])
+    const [uploadCount, setUploadCount] = useState(0)
 
     // status states
     const [error, setError] = useState(null)
@@ -54,6 +56,12 @@ export default function LayoutComponent() {
         reloadGalleries()
     }, [reloadGalleries])
 
+    // refresh galleries and opened gallery after upload
+    const handleUploaded = useCallback(() => {
+        reloadGalleries()
+        setUploadCount((count) => count + 1)
+    }, [reloadGalleries])
+
     // show loading
     if (loading) {
         return <LoadingComponent/>
@@ -80,13 +88,14 @@ export default function LayoutComponent() {
                 onClose={() => setMenuOpen(false)}
             />
             <main className="content">
-                <Outlet context={{ galleries, reloadGalleries }}/>
+                <Outlet context={{ galleries, reloadGalleries, uploadCount }}/>
             </main>
             <footer className="status-bar">
                 <span>
                     {formatMediaCounts(userStatus.stats.images_count, userStatus.stats.videos_count)}
                     &nbsp; · &nbsp;{formatCount(galleries.length, 'gallery', 'galleries')}
                 </span>
+                <UploadStatusComponent onUploaded={handleUploaded}/>
                 <span>Engal {APP_VERSION}</span>
             </footer>
         </div>

@@ -42,7 +42,7 @@ const VIEWER_PLUGINS = [lgZoom, lgThumbnail, lgFullscreen, lgAutoplay]
 export default function GalleryBrowserComponent() {
     const [searchParams] = useSearchParams()
     const galleryName = searchParams.get('name')
-    const { reloadGalleries } = useOutletContext()
+    const { reloadGalleries, uploadCount } = useOutletContext()
     const navigate = useNavigate()
 
     // references
@@ -66,6 +66,9 @@ export default function GalleryBrowserComponent() {
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [actionError, setActionError] = useState(null)
 
+    // get url of media list
+    const mediaPath = galleryName === null ? '/api/gallery/all' : '/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName)
+
     // get gallery data
     useEffect(() => {
         let active = true
@@ -78,7 +81,7 @@ export default function GalleryBrowserComponent() {
             setActionError(null)
             setVisibleCount(ELEMENTS_PER_PAGE)
             try {
-                const data = await apiRequest(galleryName === null ? '/api/gallery/all' : '/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName))
+                const data = await apiRequest(mediaPath)
                 if (active) {
                     setMedia(data.gallery_data)
                 }
@@ -99,7 +102,17 @@ export default function GalleryBrowserComponent() {
         return () => {
             active = false
         }
-    }, [galleryName])
+    }, [mediaPath])
+
+    // add new media after upload finished in background
+    const loadedUploadRef = useRef(uploadCount)
+    useEffect(() => {
+        if (loadedUploadRef.current === uploadCount) {
+            return
+        }
+        loadedUploadRef.current = uploadCount
+        apiRequest(mediaPath).then((data) => setMedia(data.gallery_data)).catch(() => {})
+    }, [uploadCount, mediaPath])
 
     // get media matching search in selected order
     const visibleMedia = useMemo(() => {

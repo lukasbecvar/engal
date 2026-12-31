@@ -116,6 +116,28 @@ class GalleryController extends AbstractController
     }
 
     /**
+     * Retrieves media from all galleries of the logged-in user
+     *
+     * @param Security $security The security context
+     *
+     * @return JsonResponse JSON response containing the media list
+     */
+    #[Tag(name: "Resources")]
+    #[Response(response: 200, description: 'Get list of media from all galleries')]
+    #[Route('/api/gallery/all', methods: ['GET'], name: 'gallery_all')]
+    public function getAllMedia(Security $security): JsonResponse
+    {
+        // get logged user ID
+        $userId = $this->userManager->getUserData($security)->getId();
+
+        return $this->json([
+            'status' => 'success',
+            'code' => JsonResponse::HTTP_OK,
+            'gallery_data' => $this->mediaRepository->findGalleryMedia($userId)
+        ], JsonResponse::HTTP_OK);
+    }
+
+    /**
      * Rename gallery of the logged-in user
      *
      * @param Security $security The security context

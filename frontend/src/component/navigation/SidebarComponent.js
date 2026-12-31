@@ -10,7 +10,7 @@ import ThumbnailComponent from '../sub-component/ThumbnailComponent'
 /**
  * Component side panel with user galleries
  */
-export default function SidebarComponent({ galleries, currentGallery, user, open, onClose }) {
+export default function SidebarComponent({ galleries, mediaCount, currentGallery, user, open, onClose }) {
     return (
         <>
             {open && <div className="sidebar-scrim" onClick={onClose}/>}
@@ -19,8 +19,8 @@ export default function SidebarComponent({ galleries, currentGallery, user, open
                     {/* main home link */}
                     <NavLink to="/" end className="sidebar-item sidebar-home">
                         <IconComponent name="images"/>
-                        <span className="sidebar-name">All galleries</span>
-                        <span className="sidebar-count">{galleries.length}</span>
+                        <span className="sidebar-name">All photos</span>
+                        <span className="sidebar-count">{mediaCount}</span>
                     </NavLink>
 
                     {/* gallery list */}

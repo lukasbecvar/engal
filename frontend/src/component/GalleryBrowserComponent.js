@@ -17,7 +17,7 @@ import { DELETE_BATCH_SIZE, DEV_MODE, ELEMENTS_PER_PAGE } from '../config'
 
 // engal utils
 import { apiPost, apiRequest } from '../util/ApiUtils'
-import { matchesSearch, useViewSettings } from '../util/ViewUtils'
+import { compareNames, matchesSearch, useViewSettings } from '../util/ViewUtils'
 import { formatCount, formatMediaCounts, getContentUrl, getGalleryPath, getThumbnailUrl, getVideoPath, isImage, parseApiTime } from '../util/MediaUtils'
 
 // engal components
@@ -37,7 +37,7 @@ const SORT_MODES = { default: 'Photos first', newest: 'Newest first', oldest: 'O
 const VIEWER_PLUGINS = [lgZoom, lgThumbnail, lgFullscreen, lgAutoplay]
 
 /**
- * Component gallery browser with photo viewer
+ * Component gallery browser with photo viewer (without gallery name shows media from all galleries)
  */
 export default function GalleryBrowserComponent() {
     const [searchParams] = useSearchParams()
@@ -78,7 +78,7 @@ export default function GalleryBrowserComponent() {
             setActionError(null)
             setVisibleCount(ELEMENTS_PER_PAGE)
             try {
-                const data = await apiRequest('/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName ?? ''))
+                const data = await apiRequest(galleryName === null ? '/api/gallery/all' : '/api/gallery/data?gallery_name=' + encodeURIComponent(galleryName))
                 if (active) {
                     setMedia(data.gallery_data)
                 }
@@ -110,7 +110,7 @@ export default function GalleryBrowserComponent() {
         case 'oldest':
             return list.sort((a, b) => parseApiTime(a.uploadTime) - parseApiTime(b.uploadTime))
         case 'name':
-            return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+            return list.sort((a, b) => compareNames(a.name, b.name))
         default:
             return list
         }
@@ -254,22 +254,26 @@ export default function GalleryBrowserComponent() {
                     </>
                 ) : (
                     <>
-                        <h1 title={galleryName}>{galleryName}</h1>
+                        <h1 title={galleryName}>{galleryName ?? 'All photos'}</h1>
                         {photos.length > 0 &&
                             <button type="button" className="button" onClick={startSlideshow}>
                                 <IconComponent name="presentation" size={18}/>
                                 <span>Slideshow</span>
                             </button>
                         }
-                        <button type="button" className="button" onClick={() => setRenaming(true)}>
-                            <IconComponent name="edit" size={18}/>
-                            <span>Rename</span>
-                        </button>
-                        <button type="button" className="button" onClick={() => setSelected(new Set())}>
-                            <IconComponent name="check-circle" size={18}/>
-                            <span>Select</span>
-                        </button>
-                        <Link to={'/upload?name=' + encodeURIComponent(galleryName)} className="button">
+                        {galleryName !== null &&
+                            <button type="button" className="button" onClick={() => setRenaming(true)}>
+                                <IconComponent name="edit" size={18}/>
+                                <span>Rename</span>
+                            </button>
+                        }
+                        {media.length > 0 &&
+                            <button type="button" className="button" onClick={() => setSelected(new Set())}>
+                                <IconComponent name="check-circle" size={18}/>
+                                <span>Select</span>
+                            </button>
+                        }
+                        <Link to={galleryName === null ? '/upload' : '/upload?name=' + encodeURIComponent(galleryName)} className="button">
                             <IconComponent name="upload" size={18}/>
                             <span>Upload</span>
                         </Link>
@@ -281,13 +285,19 @@ export default function GalleryBrowserComponent() {
                 info={formatMediaCounts(photosCount, media.length - photosCount)}
                 search={search}
                 onSearch={setSearch}
-                searchPlaceholder="Search in gallery…"
+                searchPlaceholder={galleryName === null ? 'Search in all photos…' : 'Search in gallery…'}
                 sortModes={SORT_MODES}
                 view={view}
                 onViewChange={setView}
             />
 
-            {visibleMedia.length === 0 &&
+            {/* empty states */}
+            {media.length === 0 &&
+                <EmptyComponent message="No photos found.">
+                    <Link to="/upload" className="button primary">Upload first files</Link>
+                </EmptyComponent>
+            }
+            {media.length > 0 && visibleMedia.length === 0 &&
                 <EmptyComponent icon="search" message={`No photo or video is called “${search}”`}/>
             }
 
@@ -309,7 +319,7 @@ export default function GalleryBrowserComponent() {
                             {renderMedia(item)}
                         </button>
                     ) : (
-                        <Link key={item.token} className={itemClass} to={getVideoPath(galleryName, item.token)}>
+                        <Link key={item.token} className={itemClass} to={getVideoPath(item.galleryName, item.token)}>
                             {renderMedia(item)}
                         </Link>
                     )

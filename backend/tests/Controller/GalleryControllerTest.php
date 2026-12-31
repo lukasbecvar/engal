@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\User;
 use App\Tests\CustomCase;
 use App\Repository\MediaRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -166,6 +167,42 @@ class GalleryControllerTest extends CustomCase
         $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
         $this->assertSame(401, $responseData['code']);
         $this->assertEquals('JWT Token not found', $responseData['message']);
+    }
+
+    /**
+     * Test get media from all galleries
+     *
+     * @return void
+     */
+    public function testGetAllMedia(): void
+    {
+        // create media of logged user and another user
+        $token = $this->createTestMedia($this->ensureTestUser());
+        $anotherUser = $this->createMock(User::class);
+        $anotherUser->method('getId')->willReturn(999999);
+        $anotherToken = $this->createTestMedia($anotherUser);
+
+        // get all media
+        $this->loginAndGetToken($this->client);
+        $this->client->request('GET', '/api/gallery/all');
+        $responseData = json_decode($this->client->getResponse()->getContent(), true);
+
+        // check response
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_OK);
+        $galleries = array_column($responseData['gallery_data'], 'galleryName', 'token');
+        $this->assertSame('testing gallery', $galleries[$token]);
+        $this->assertArrayNotHasKey($anotherToken, $galleries);
+    }
+
+    /**
+     * Test get media from all galleries without login
+     *
+     * @return void
+     */
+    public function testGetAllMediaNonAuth(): void
+    {
+        $this->client->request('GET', '/api/gallery/all');
+        $this->assertResponseStatusCodeSame(JsonResponse::HTTP_UNAUTHORIZED);
     }
 
     /**

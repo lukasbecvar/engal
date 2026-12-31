@@ -40,3 +40,14 @@ export function matchesSearch(name, search) {
     const normalize = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
     return normalize(name).includes(normalize(search.trim()))
 }
+
+/**
+ * Compare names like a file manager (numbers by value, without regard to case)
+ *
+ * @param {string} a - The first name
+ * @param {string} b - The second name
+ * @returns {number} - The order of names for sort function
+ */
+export function compareNames(a, b) {
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+}

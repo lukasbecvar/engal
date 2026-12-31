@@ -6,6 +6,7 @@ import { APP_VERSION, DEV_MODE } from '../../config'
 
 // engal utils
 import { apiRequest } from '../../util/ApiUtils'
+import { compareNames } from '../../util/ViewUtils'
 import { formatCount, formatMediaCounts } from '../../util/MediaUtils'
 
 // engal components
@@ -38,7 +39,7 @@ export default function LayoutComponent() {
                 apiRequest('/api/gallery/list')
             ])
             setUserStatus(status)
-            setGalleries(list.gallery_list)
+            setGalleries(list.gallery_list.sort((a, b) => compareNames(a.name, b.name)))
         } catch (error) {
             if (DEV_MODE) {
                 console.log('Error to fetch user data: ' + error)
@@ -72,6 +73,7 @@ export default function LayoutComponent() {
             <TitleBarComponent location={pageName} onMenuOpen={() => setMenuOpen(true)}/>
             <SidebarComponent
                 galleries={galleries}
+                mediaCount={userStatus.stats.images_count + userStatus.stats.videos_count}
                 currentGallery={currentGallery}
                 user={userStatus.user_status}
                 open={menuOpen}

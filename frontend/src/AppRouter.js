@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 // engal components
 import UploadComponent from './component/UploadComponent'
 import LogoutComponent from './component/auth/LogoutComponent'
-import DashboardComponent from './component/DashboardComponent'
 import NotFoundComponent from './component/error/NotFoundComponent'
 import LayoutComponent from './component/navigation/LayoutComponent'
 import VideoPlayerComponent from './component/VideoPlayerComponent'
@@ -21,8 +20,8 @@ export default function AppRouter() {
 
                 {/* pages with shared layout */}
                 <Route element={<LayoutComponent/>}>
-                    {/* default components */}
-                    <Route path="/" element={<DashboardComponent/>}/>
+                    {/* photos from all galleries */}
+                    <Route path="/" element={<GalleryBrowserComponent/>}/>
 
                     {/* upload component */}
                     <Route path="/upload" element={<UploadComponent/>}/>

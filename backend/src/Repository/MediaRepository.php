@@ -100,14 +100,14 @@ class MediaRepository extends ServiceEntityRepository
     }
 
     /**
-     * Find media of gallery with decrypted names, photos are first
+     * Find user media with decrypted names, photos are first
      *
      * @param int $ownerId The owner ID
-     * @param string $galleryName The gallery name
+     * @param string|null $galleryName The gallery name (null for all galleries)
      *
-     * @return list<array<string, int|string|null>> The gallery media
+     * @return list<array<string, int|string|null>> The media list
      */
-    public function findGalleryMedia(int $ownerId, string $galleryName): array
+    public function findGalleryMedia(int $ownerId, ?string $galleryName = null): array
     {
         $images = [];
         $videos = [];
@@ -121,6 +121,7 @@ class MediaRepository extends ServiceEntityRepository
                 'type' => $media->getType(),
                 'length' => $media->getLength(),
                 'ownerId' => $media->getOwnerId(),
+                'galleryName' => $this->securityUtil->decryptName((string) $media->getGalleryName()),
                 'uploadTime' => $media->getUploadTime(),
                 'lastEditTime' => $media->getLastEditTime()
             ];
